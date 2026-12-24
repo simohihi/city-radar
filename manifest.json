@@ -1,6 +1,9 @@
 {
   "name": "رادار المدينة — City Radar",
+  "short_name": "رادار المدينة",  "name": "رادار المدينة - City Radar",
   "short_name": "رادار المدينة",
+  "description": "تطبيق رادار المدينة لمتابعة البلاغات والخدمات المحلية.",
+  "start_url": "./index.html",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
