@@ -21,6 +21,8 @@
       --chip-city-ink: #4b38b3;
       --online-bg: #dcfce7;
       --online-ink: #15803d;
+      --amber-bg: #fef3c7;
+      --amber-ink: #92400e;
       --danger: #b91c1c;
       --border: #d7e0db;
     }
@@ -112,6 +114,13 @@
       border: 2px solid var(--brand); flex-shrink: 0;
     }
     .price-tag { font-weight: 800; color: var(--brand-dark); font-size: 1rem; }
+    .card-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+    .btn-mini {
+      border: 1px solid var(--border); background: var(--surface-2); color: var(--ink);
+      border-radius: 9px; padding: 6px 11px; font-size: 0.82rem; font-weight: 700; cursor: pointer;
+    }
+    .btn-mini.saved { background: var(--amber-bg); color: var(--amber-ink); border-color: #fcd34d; }
+    .btn-mini.chat { background: var(--brand-soft); color: var(--brand-dark); border-color: #a7f3d0; }
     .reply-box {
       background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px;
       padding: 10px; display: grid; gap: 8px;
@@ -148,6 +157,26 @@
       background: var(--danger); color: #fff; border: none;
       border-radius: 10px; padding: 9px 14px; font-weight: 700; cursor: pointer;
     }
+    .online-item {
+      display: flex; align-items: center; gap: 10px; padding: 9px;
+      background: var(--surface-2); border-radius: 12px; flex-wrap: wrap;
+    }
+    .chat-log {
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px;
+      padding: 10px; min-height: 150px; max-height: 280px; overflow-y: auto;
+      display: grid; gap: 8px;
+    }
+    .chat-bubble {
+      background: #fff; border: 1px solid var(--border); border-radius: 10px;
+      padding: 8px 10px; font-size: 0.9rem;
+    }
+    .chat-bubble.me { background: var(--brand-soft); border-color: #a7f3d0; }
+    .chat-meta { font-size: 0.75rem; color: var(--muted); margin-top: 3px; }
+    .saved-list { display: grid; gap: 8px; }
+    .saved-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: var(--surface-2); padding: 8px 10px; border-radius: 10px; font-size: 0.88rem;
+    }
     .bottom-nav {
       position: fixed; bottom: 0; inset-inline: 0; z-index: 30;
       background: var(--surface); border-top: 1px solid var(--border);
@@ -171,7 +200,7 @@
     </div>
     <div class="top-actions">
       <button class="icon-btn" id="openOnlineBtn" title="المتصلون الآن">💬</button>
-      <button class="icon-btn" id="openProfileBtn" title="الحساب والإعدادات">⚙️</button>
+      <button class="icon-btn" id="openProfileBtn" title="الحساب والمحفوظات">⚙️</button>
     </div>
   </header>
 
@@ -192,7 +221,7 @@
 
   <div class="modal-backdrop" id="createModal">
     <div class="modal">
-      <h3 style="margin:0;" id="createModalTitle">نشر جديد</h3>
+      <h3 style="margin:0;">نشر جديد</h3>
       <form id="createForm" style="display:grid; gap:10px;">
         <select id="formKind">
           <option value="question">سؤال</option>
@@ -240,6 +269,9 @@
           <button type="submit" class="btn-publish">حفظ</button>
         </div>
       </form>
+      <hr style="width:100%; border:none; border-top:1px solid var(--border); margin:4px 0;" />
+      <h4 style="margin:0;">المحفوظات (محلياً)</h4>
+      <div id="savedList" class="saved-list"></div>
     </div>
   </div>
 
@@ -249,6 +281,23 @@
       <div id="onlineModalList" style="display:grid; gap:8px;"></div>
       <div class="modal-actions">
         <button type="button" class="btn-secondary" data-close="onlineModal">إغلاق</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="chatModal">
+    <div class="modal">
+      <h3 style="margin:0;" id="chatTitle">مراسلة</h3>
+      <div style="font-size:0.8rem; color:var(--muted);">
+        ملاحظة: الرسائل محفوظة محلياً على جهازك فقط. للوصول لهواتف أخرى اربط قاعدة بيانات (Supabase/Firebase).
+      </div>
+      <div id="chatLog" class="chat-log"></div>
+      <form id="chatForm" class="reply-form">
+        <input id="chatInput" placeholder="اكتب رسالتك..." required />
+        <button type="submit" class="btn-publish">إرسال</button>
+      </form>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" data-close="chatModal">إغلاق</button>
       </div>
     </div>
   </div>
@@ -274,10 +323,13 @@
 
     const STORE_KEY = "city_radar_v3_items";
     const PROFILE_KEY = "city_radar_v3_profile";
+    const SAVED_KEY = "city_radar_v3_saved";
+    const CHATS_KEY = "city_radar_v3_chats";
 
     let currentTab = "ideas";
     let currentFilter = "all";
     let selectedCity = "جرسيف";
+    let activeChatPeer = null;
 
     function svgAvatar(label = "م", color = "#138a5b") {
       const ch = (label.trim()[0] || "م").toUpperCase();
@@ -364,11 +416,74 @@
           name: "مستخدم رادار", city: "جرسيف", online: true, avatar: svgAvatar("ر", "#138a5b")
         }));
       }
+      if (!localStorage.getItem(SAVED_KEY)) localStorage.setItem(SAVED_KEY, "[]");
+      if (!localStorage.getItem(CHATS_KEY)) localStorage.setItem(CHATS_KEY, "{}");
     }
 
     function getItems() { return JSON.parse(localStorage.getItem(STORE_KEY) || "[]"); }
     function saveItems(items) { localStorage.setItem(STORE_KEY, JSON.stringify(items)); }
     function getProfile() { return JSON.parse(localStorage.getItem(PROFILE_KEY)); }
+    function getSaved() { return JSON.parse(localStorage.getItem(SAVED_KEY) || "[]"); }
+    function setSaved(arr) { localStorage.setItem(SAVED_KEY, JSON.stringify(arr)); }
+    function getChats() { return JSON.parse(localStorage.getItem(CHATS_KEY) || "{}"); }
+    function setChats(obj) { localStorage.setItem(CHATS_KEY, JSON.stringify(obj)); }
+
+    function toggleSaved(entry) {
+      const saved = getSaved();
+      const idx = saved.findIndex(x => x.key === entry.key);
+      if (idx >= 0) saved.splice(idx, 1);
+      else saved.unshift(entry);
+      setSaved(saved);
+      renderAll();
+      renderSavedList();
+    }
+
+    function renderSavedList() {
+      const saved = getSaved();
+      const box = document.getElementById("savedList");
+      if (!saved.length) {
+        box.innerHTML = `<div style="font-size:0.85rem; color:var(--muted);">لا توجد عناصر محفوظة بعد.</div>`;
+        return;
+      }
+      box.innerHTML = saved.map(s => `
+        <div class="saved-row">
+          <div><strong>${s.title}</strong><div style="font-size:0.78rem; color:var(--muted);">${s.city || ""}</div></div>
+          <button type="button" class="btn-mini" data-unsave="${s.key}">حذف</button>
+        </div>
+      `).join("");
+      box.querySelectorAll("[data-unsave]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          setSaved(getSaved().filter(x => x.key !== btn.dataset.unsave));
+          renderSavedList();
+          renderAll();
+        });
+      });
+    }
+
+    function openChat(peerName, peerCity) {
+      activeChatPeer = { name: peerName, city: peerCity || "" };
+      document.getElementById("chatTitle").textContent = `مراسلة: ${peerName}`;
+      renderChatLog();
+      openModal("chatModal");
+    }
+
+    function renderChatLog() {
+      if (!activeChatPeer) return;
+      const chats = getChats();
+      const msgs = chats[activeChatPeer.name] || [];
+      const log = document.getElementById("chatLog");
+      if (!msgs.length) {
+        log.innerHTML = `<div style="font-size:0.85rem; color:var(--muted);">ابدأ المحادثة مع ${activeChatPeer.name}.</div>`;
+        return;
+      }
+      log.innerHTML = msgs.map(m => `
+        <div class="chat-bubble me">
+          <div>${m.text}</div>
+          <div class="chat-meta">${m.time}</div>
+        </div>
+      `).join("");
+      log.scrollTop = log.scrollHeight;
+    }
 
     function populateCitySelects(filterText = "") {
       const q = filterText.trim().toLowerCase();
@@ -411,6 +526,7 @@
     function renderAll() {
       renderSubFilters();
       const items = getItems();
+      const savedKeys = new Set(getSaved().map(x => x.key));
       const filtered = items.filter(it => {
         const matchTab = it.tab === currentTab;
         const matchCity = selectedCity === "ALL" || it.city === selectedCity;
@@ -418,7 +534,11 @@
         return matchTab && matchCity && matchSub;
       });
 
-      document.getElementById("feedList").innerHTML = filtered.map(it => `
+      document.getElementById("feedList").innerHTML = filtered.map(it => {
+        const key = "item_" + it.id;
+        const isSaved = savedKeys.has(key);
+        const peer = it.author || it.title;
+        return `
         <article class="card">
           <div class="card-top">
             <span class="city-badge">${it.city}</span>
@@ -438,6 +558,10 @@
           `}
           ${it.price ? `<div class="price-tag" style="margin-bottom:6px;">${it.price} درهم</div>` : ""}
           <p class="card-body">${it.body || ""}</p>
+          <div class="card-actions">
+            <button type="button" class="btn-mini chat" data-chat-peer="${peer}" data-chat-city="${it.city}">💬 مراسلة</button>
+            <button type="button" class="btn-mini ${isSaved ? "saved" : ""}" data-save-key="${key}" data-save-title="${it.title}" data-save-city="${it.city}">${isSaved ? "★ محفوظ" : "☆ حفظ"}</button>
+          </div>
           <div class="reply-box">
             ${(it.replies || []).map(r => `<div class="reply-item">${r}</div>`).join("")}
             <form class="reply-form" data-id="${it.id}">
@@ -446,8 +570,17 @@
             </form>
           </div>
         </article>
-      `).join("") || `<div class="card"><p class="card-body" style="margin:0;">لا توجد عناصر في هذا القسم حالياً.</p></div>`;
+      `;
+      }).join("") || `<div class="card"><p class="card-body" style="margin:0;">لا توجد عناصر في هذا القسم حالياً.</p></div>`;
 
+      document.querySelectorAll("[data-chat-peer]").forEach(btn => {
+        btn.addEventListener("click", () => openChat(btn.dataset.chatPeer, btn.dataset.chatCity));
+      });
+      document.querySelectorAll("[data-save-key]").forEach(btn => {
+        btn.addEventListener("click", () => toggleSaved({
+          key: btn.dataset.saveKey, title: btn.dataset.saveTitle, city: btn.dataset.saveCity
+        }));
+      });
       document.querySelectorAll(".reply-form").forEach(form => {
         form.addEventListener("submit", (e) => {
           e.preventDefault();
@@ -544,6 +677,7 @@
       document.getElementById("profileCity").value = me.city;
       document.getElementById("profileOnline").checked = !!me.online;
       document.getElementById("profileAvatarPreview").src = me.avatar || svgAvatar(me.name);
+      renderSavedList();
       openModal("profileModal");
     });
 
@@ -563,8 +697,7 @@
     });
 
     document.getElementById("resetDataBtn").addEventListener("click", () => {
-      localStorage.removeItem(STORE_KEY);
-      localStorage.removeItem(PROFILE_KEY);
+      [STORE_KEY, PROFILE_KEY, SAVED_KEY, CHATS_KEY].forEach(k => localStorage.removeItem(k));
       seedData();
       closeModal("profileModal");
       renderAll();
@@ -572,20 +705,68 @@
 
     document.getElementById("openOnlineBtn").addEventListener("click", () => {
       const me = getProfile();
+      const savedKeys = new Set(getSaved().map(x => x.key));
       const users = [
-        { name: `${me.name} (أنت)`, city: me.city, avatar: me.avatar, online: me.online },
+        { key: "user_me", name: `${me.name} (أنت)`, rawName: me.name, city: me.city, avatar: me.avatar, online: me.online, isMe: true },
         ...getItems().filter(x => x.online).map(x => ({
-          name: x.author || x.title, city: x.city, avatar: x.image || svgAvatar(x.title), online: true
+          key: "user_" + (x.author || x.title),
+          name: x.author || x.title,
+          rawName: x.author || x.title,
+          city: x.city,
+          avatar: x.image || svgAvatar(x.title),
+          online: true,
+          isMe: false
         }))
       ].filter(u => u.online);
-      document.getElementById("onlineModalList").innerHTML = users.map(u => `
-        <div class="person-row" style="margin:0; padding:8px; background:var(--surface-2); border-radius:12px;">
+
+      document.getElementById("onlineModalList").innerHTML = users.map(u => {
+        const isSaved = savedKeys.has(u.key);
+        return `
+        <div class="online-item">
           <img class="avatar" src="${u.avatar || svgAvatar(u.name)}" alt="${u.name}" />
-          <div style="flex:1"><strong>${u.name}</strong><div style="font-size:0.82rem; color:var(--muted);">${u.city}</div></div>
+          <div style="flex:1; min-width:120px;">
+            <strong>${u.name}</strong>
+            <div style="font-size:0.82rem; color:var(--muted);">${u.city}</div>
+          </div>
           <span class="online-pill">متصل الآن</span>
+          ${u.isMe ? "" : `
+            <div class="card-actions" style="margin:0;">
+              <button type="button" class="btn-mini chat" data-peer-chat="${u.rawName}" data-peer-city="${u.city}">💬 مراسلة</button>
+              <button type="button" class="btn-mini ${isSaved ? "saved" : ""}" data-peer-save="${u.key}" data-peer-title="${u.rawName}" data-peer-city="${u.city}">${isSaved ? "★ محفوظ" : "☆ حفظ"}</button>
+            </div>
+          `}
         </div>
-      `).join("");
+      `;
+      }).join("");
+
+      document.querySelectorAll("[data-peer-chat]").forEach(btn => {
+        btn.addEventListener("click", () => openChat(btn.dataset.peerChat, btn.dataset.peerCity));
+      });
+      document.querySelectorAll("[data-peer-save]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          toggleSaved({ key: btn.dataset.peerSave, title: btn.dataset.peerTitle, city: btn.dataset.peerCity });
+          document.getElementById("openOnlineBtn").click();
+        });
+      });
       openModal("onlineModal");
+    });
+
+    document.getElementById("chatForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (!activeChatPeer) return;
+      const input = document.getElementById("chatInput");
+      const text = input.value.trim();
+      if (!text) return;
+      const chats = getChats();
+      const key = activeChatPeer.name;
+      chats[key] = chats[key] || [];
+      chats[key].push({
+        text,
+        time: new Date().toLocaleTimeString("ar-MA", { hour: "2-digit", minute: "2-digit" })
+      });
+      setChats(chats);
+      input.value = "";
+      renderChatLog();
     });
 
     if ("serviceWorker" in navigator) {
