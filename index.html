@@ -3,25 +3,26 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#0b7a5b" />
+  <meta name="theme-color" content="#138a5b" />
   <title>رادار المدينة — City Radar</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
   <style>
     :root {
-      --bg: #f3f5f4;
-      --card: #ffffff;
-      --card-2: #eef2f0;
-      --ink: #13201b;
-      --muted: #5e6d66;
-      --green: #0b7a5b;
-      --green-soft: #e6f4ef;
-      --amber: #9a5b00;
-      --amber-soft: #fff4e0;
-      --rose: #9b1c4a;
-      --rose-soft: #fdebf2;
-      --blue: #1d4ed8;
-      --border: #dce4e0;
+      --bg: #eef2f0;
+      --surface: #ffffff;
+      --surface-2: #f4f7f5;
+      --ink: #17231e;
+      --muted: #5c6b64;
+      --brand: #138a5b;
+      --brand-dark: #0e6f49;
+      --brand-soft: #e3f4ec;
+      --chip-city: #e6dfff;
+      --chip-city-ink: #4b38b3;
+      --online-bg: #dcfce7;
+      --online-ink: #15803d;
+      --danger: #b91c1c;
+      --border: #d7e0db;
     }
     * { box-sizing: border-box; }
     body {
@@ -29,193 +30,261 @@
       font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif;
       background: var(--bg);
       color: var(--ink);
-      padding-bottom: 84px;
+      padding-bottom: 86px;
     }
-    header {
-      position: sticky;
-      top: 0;
-      z-index: 20;
-      background: rgba(255, 255, 255, 0.95);
-      backdrop-filter: blur(10px);
-      border-bottom: 1px solid var(--border);
-      padding: 12px 16px;
+    .topbar {
+      background: linear-gradient(135deg, var(--brand), var(--brand-dark));
+      color: #fff;
+      padding: 16px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 12px;
     }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.05rem; }
-    .radar-dot {
-      width: 11px; height: 11px; border-radius: 50%; background: var(--green);
-      box-shadow: 0 0 0 5px var(--green-soft);
+    .topbar h1 { margin: 0; font-size: 1.35rem; font-weight: 800; }
+    .topbar p { margin: 4px 0 0; font-size: 0.85rem; opacity: 0.92; }
+    .top-actions { display: flex; gap: 8px; }
+    .icon-btn {
+      width: 40px; height: 40px; border-radius: 50%;
+      border: 1px solid rgba(255,255,255,0.28);
+      background: rgba(255,255,255,0.14); color: #fff;
+      font-size: 1.05rem; cursor: pointer; display: grid; place-items: center;
     }
-    .city-filter {
-      background: var(--card-2); color: var(--ink); border: 1px solid var(--border);
-      border-radius: 10px; padding: 7px 10px; font-size: 0.9rem; max-width: 185px;
+    .container { max-width: 920px; margin: 0 auto; padding: 12px; }
+    .city-bar {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      padding: 8px; display: flex; gap: 8px; align-items: center; margin-bottom: 10px;
     }
-    main { max-width: 960px; margin: 0 auto; padding: 14px; }
-    section.tab-panel { display: none; }
-    section.tab-panel.active { display: block; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+    .city-bar select {
+      width: 128px; flex-shrink: 0; background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 9px 8px; color: var(--ink); font-weight: 600;
+    }
+    .city-bar input {
+      flex: 1; border: none; background: transparent; padding: 9px 8px; color: var(--ink); font-size: 0.95rem;
+    }
+    .city-bar input:focus, .city-bar select:focus { outline: none; }
+    .publish-strip {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      margin-bottom: 12px;
+    }
+    .btn-publish {
+      background: var(--brand); color: #fff; border: none; border-radius: 10px;
+      padding: 9px 14px; font-weight: 700; cursor: pointer; white-space: nowrap;
+    }
+    .filter-row {
+      display: flex; align-items: center; justify-content: flex-start; gap: 8px;
+      margin-bottom: 12px; flex-wrap: wrap;
+    }
+    .filter-chip {
+      border: 1px solid var(--border); background: var(--surface); color: var(--ink);
+      border-radius: 999px; padding: 6px 14px; font-weight: 700; cursor: pointer; font-size: 0.9rem;
+    }
+    .filter-chip.active { background: var(--brand); color: #fff; border-color: var(--brand); }
     .card {
-      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
-      overflow: hidden; display: flex; flex-direction: column;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+      padding: 14px; margin-bottom: 12px;
     }
-    .card-media { width: 100%; height: 180px; object-fit: cover; background: var(--card-2); }
-    .card-body { padding: 12px; display: flex; flex-direction: column; gap: 8px; }
-    .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-    .price { color: var(--green); font-weight: 800; font-size: 1rem; }
-    .muted { color: var(--muted); font-size: 0.85rem; }
-    .badge-online {
-      display: inline-flex; align-items: center; gap: 6px;
-      background: var(--green-soft); color: var(--green);
-      padding: 3px 8px; border-radius: 999px; font-size: 0.78rem; font-weight: 600;
+    .card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+    .city-badge {
+      background: var(--chip-city); color: var(--chip-city-ink);
+      padding: 4px 12px; border-radius: 999px; font-size: 0.82rem; font-weight: 700;
     }
-    .badge-online::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
-    .badge-offline {
-      display: inline-flex; align-items: center; gap: 6px;
-      background: var(--card-2); color: var(--muted);
-      padding: 3px 8px; border-radius: 999px; font-size: 0.78rem;
+    .online-pill {
+      background: var(--online-bg); color: var(--online-ink);
+      padding: 3px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 700;
+      display: inline-flex; align-items: center; gap: 5px;
     }
-    .avatar { width: 54px; height: 54px; border-radius: 50%; object-fit: cover; border: 2px solid var(--green); flex-shrink: 0; }
-    .form-box {
-      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
-      padding: 14px; margin-bottom: 14px; display: grid; gap: 10px;
+    .online-pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--online-ink); }
+    .offline-pill {
+      background: var(--surface-2); color: var(--muted);
+      padding: 3px 10px; border-radius: 999px; font-size: 0.78rem;
     }
-    input, select, textarea, button {
-      font-family: inherit; font-size: 0.92rem; border-radius: 10px; border: 1px solid var(--border);
+    .card-title { margin: 0 0 6px; font-size: 1.08rem; font-weight: 800; }
+    .card-body { margin: 0 0 10px; color: var(--muted); font-size: 0.94rem; line-height: 1.5; }
+    .media-img {
+      width: 100%; max-height: 240px; object-fit: cover; border-radius: 12px;
+      margin-bottom: 10px; background: var(--surface-2);
     }
-    input, select, textarea { background: var(--card-2); color: var(--ink); padding: 9px 11px; width: 100%; }
-    button { background: var(--green); color: #ffffff; font-weight: 700; padding: 10px 14px; cursor: pointer; border: none; }
-    button.danger { background: var(--rose); color: #fff; }
-    .notice {
-      background: var(--amber-soft); border: 1px solid #f0d7a7;
-      color: var(--amber); padding: 10px 12px; border-radius: 12px; font-size: 0.85rem; margin-bottom: 12px;
+    .person-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+    .avatar {
+      width: 50px; height: 50px; border-radius: 50%; object-fit: cover;
+      border: 2px solid var(--brand); flex-shrink: 0;
     }
-    nav.bottom-nav {
+    .price-tag { font-weight: 800; color: var(--brand-dark); font-size: 1rem; }
+    .reply-box {
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px;
+      padding: 10px; display: grid; gap: 8px;
+    }
+    .reply-item { font-size: 0.9rem; color: var(--ink); padding: 4px 2px; border-bottom: 1px dashed var(--border); }
+    .reply-form { display: flex; gap: 8px; align-items: center; }
+    .reply-form input {
+      flex: 1; background: #fff; border: 1px solid var(--border); border-radius: 10px;
+      padding: 9px 11px; font-size: 0.9rem;
+    }
+    .reply-send {
+      width: 38px; height: 38px; border-radius: 10px; border: none;
+      background: var(--brand-soft); color: var(--brand-dark); font-weight: 800; cursor: pointer;
+    }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 50;
+      display: none; align-items: center; justify-content: center; padding: 14px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border-radius: 16px; width: 100%; max-width: 520px;
+      padding: 16px; display: grid; gap: 10px; max-height: 90vh; overflow: auto;
+    }
+    .modal input, .modal select, .modal textarea {
+      width: 100%; background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 9px 11px; font-family: inherit;
+    }
+    .modal-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+    .btn-secondary {
+      background: var(--surface-2); color: var(--ink); border: 1px solid var(--border);
+      border-radius: 10px; padding: 9px 14px; font-weight: 700; cursor: pointer;
+    }
+    .btn-danger {
+      background: var(--danger); color: #fff; border: none;
+      border-radius: 10px; padding: 9px 14px; font-weight: 700; cursor: pointer;
+    }
+    .bottom-nav {
       position: fixed; bottom: 0; inset-inline: 0; z-index: 30;
-      background: rgba(255, 255, 255, 0.98); border-top: 1px solid var(--border);
+      background: var(--surface); border-top: 1px solid var(--border);
       display: grid; grid-template-columns: repeat(5, 1fr); padding: 6px 4px;
     }
-    nav.bottom-nav button {
-      background: transparent; color: var(--muted); padding: 7px 4px; font-size: 0.76rem;
-      display: flex; flex-direction: column; align-items: center; gap: 2px; border-radius: 8px;
+    .bottom-nav button {
+      background: transparent; border: none; color: var(--muted);
+      padding: 6px 2px; border-radius: 10px; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+      font-size: 0.78rem; font-weight: 700;
     }
-    nav.bottom-nav button.active { color: var(--green); background: var(--green-soft); }
+    .bottom-nav button.active { color: var(--brand-dark); background: var(--brand-soft); }
+    .bottom-nav span.ico { font-size: 1.15rem; }
   </style>
 </head>
 <body>
-  <header>
-    <div class="brand"><span class="radar-dot"></span> رادار المدينة</div>
-    <select id="globalCityFilter" class="city-filter" aria-label="تصفية حسب المدينة"></select>
+  <header class="topbar">
+    <div>
+      <h1>رادار المدينة</h1>
+      <p>5 أقسام معزولة • خصوصية محمية</p>
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn" id="openOnlineBtn" title="المتصلون الآن">💬</button>
+      <button class="icon-btn" id="openProfileBtn" title="الحساب والإعدادات">⚙️</button>
+    </div>
   </header>
 
-  <main>
-    <div class="notice">
-      ملاحظة: التخزين وحالة <strong>متصل الآن</strong> في هذه النسخة محليان على الجهاز (localStorage). لمشاركة الصور والحالة الحية بين هواتف مختلفة، اربط التطبيق بقاعدة بيانات فورية (Supabase أو Firebase).
+  <main class="container">
+    <div class="city-bar">
+      <select id="citySelect" aria-label="اختيار المدينة"></select>
+      <input id="citySearch" type="search" placeholder="ابحث عن مدينة..." />
     </div>
 
-    <section id="tab-home" class="tab-panel active">
-      <h3>نبض المدينة</h3>
-      <div id="homeFeed" class="grid"></div>
-    </section>
+    <div class="publish-strip">
+      <button class="btn-publish" id="openCreateBtn">+ نشر</button>
+      <strong id="activeCityLabel">المدينة: جرسيف</strong>
+    </div>
 
-    <section id="tab-market" class="tab-panel">
-      <h3>مكان البيع والشراء</h3>
-      <form id="productForm" class="form-box">
-        <strong>إضافة منتوج جديد</strong>
-        <input id="prodTitle" placeholder="اسم المنتوج (مثال: بانو شمسي 585W)" required />
-        <div class="row">
-          <input id="prodPrice" type="number" min="0" placeholder="الثمن (درهم)" required style="flex:1" />
-          <select id="prodCity" style="flex:1"></select>
-        </div>
-        <input id="prodSeller" placeholder="اسم البائع" required />
-        <input id="prodImageUrl" placeholder="رابط صورة المنتوج (اختياري)" />
-        <label class="muted">أو اختر صورة من الهاتف (تُضغط تلقائياً):
-          <input id="prodImageFile" type="file" accept="image/*" />
-        </label>
-        <button type="submit">نشر المنتوج</button>
-      </form>
-      <div id="marketList" class="grid"></div>
-    </section>
-
-    <section id="tab-dating" class="tab-panel">
-      <h3>قسم التعارف</h3>
-      <form id="datingForm" class="form-box">
-        <strong>إضافة ملف تعارف (صورة شخصية أو رمزية)</strong>
-        <input id="dateName" placeholder="الاسم" required />
-        <div class="row">
-          <input id="dateAge" type="number" min="18" max="99" placeholder="العمر" required style="flex:1" />
-          <select id="dateCity" style="flex:1"></select>
-        </div>
-        <textarea id="dateBio" rows="2" placeholder="نبذة قصيرة..."></textarea>
-        <label class="muted">صورة شخصية:
-          <input id="dateAvatarFile" type="file" accept="image/*" />
-        </label>
-        <button type="submit">حفظ الملف</button>
-      </form>
-      <div id="datingList" class="grid"></div>
-    </section>
-
-    <section id="tab-online" class="tab-panel">
-      <h3>الأشخاص المتصلون الآن (en ligne)</h3>
-      <div id="onlineList" class="grid"></div>
-    </section>
-
-    <section id="tab-profile" class="tab-panel">
-      <h3>حسابي</h3>
-      <form id="profileForm" class="form-box">
-        <div class="row">
-          <img id="myAvatarPreview" class="avatar" alt="صورتي" />
-          <div style="flex:1"><input id="myName" placeholder="اسمك" required /></div>
-        </div>
-        <select id="myCity"></select>
-        <label class="row" style="justify-content:flex-start; gap:8px;">
-          <input id="myOnline" type="checkbox" style="width:auto" checked />
-          <span>إظهار حالتي كـ متصل الآن (en ligne)</span>
-        </label>
-        <label class="muted">تغيير الصورة الشخصية:
-          <input id="myAvatarFile" type="file" accept="image/*" />
-        </label>
-        <div class="row">
-          <button type="submit" style="flex:1">حفظ الحساب</button>
-          <button type="button" class="danger" id="resetDemoBtn">إعادة ضبط البيانات</button>
-        </div>
-      </form>
-    </section>
+    <div class="filter-row" id="subFilters"></div>
+    <div id="feedList"></div>
   </main>
 
+  <div class="modal-backdrop" id="createModal">
+    <div class="modal">
+      <h3 style="margin:0;" id="createModalTitle">نشر جديد</h3>
+      <form id="createForm" style="display:grid; gap:10px;">
+        <select id="formKind">
+          <option value="question">سؤال</option>
+          <option value="idea">فكرة</option>
+          <option value="job">مهنة / خدمة</option>
+          <option value="market">بيع وشراء</option>
+          <option value="dating">تعارف / زواج</option>
+        </select>
+        <select id="formCity"></select>
+        <input id="formTitle" placeholder="العنوان أو الاسم" required />
+        <input id="formPrice" type="number" min="0" placeholder="الثمن بالدرهم (للبيع والشراء)" style="display:none;" />
+        <input id="formAge" type="number" min="18" max="99" placeholder="العمر (للتعارف)" style="display:none;" />
+        <textarea id="formBody" rows="3" placeholder="التفاصيل أو النبذة..."></textarea>
+        <input id="formImageUrl" placeholder="رابط صورة (اختياري)" />
+        <label style="font-size:0.85rem; color:var(--muted);">أو صورة من الهاتف (تُضغط تلقائياً):
+          <input id="formImageFile" type="file" accept="image/*" />
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" data-close="createModal">إلغاء</button>
+          <button type="submit" class="btn-publish">نشر</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="profileModal">
+    <div class="modal">
+      <h3 style="margin:0;">حسابي وإعدادات الخصوصية</h3>
+      <form id="profileForm" style="display:grid; gap:10px;">
+        <div class="person-row">
+          <img id="profileAvatarPreview" class="avatar" alt="صورتي" />
+          <input id="profileName" placeholder="الاسم المستعار" required />
+        </div>
+        <select id="profileCity"></select>
+        <label style="display:flex; align-items:center; gap:8px; font-size:0.9rem;">
+          <input id="profileOnline" type="checkbox" checked />
+          إظهار حالتي كـ <strong>متصل الآن</strong>
+        </label>
+        <label style="font-size:0.85rem; color:var(--muted);">تغيير الصورة الشخصية:
+          <input id="profileAvatarFile" type="file" accept="image/*" />
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="btn-danger" id="resetDataBtn">إعادة ضبط</button>
+          <button type="button" class="btn-secondary" data-close="profileModal">إغلاق</button>
+          <button type="submit" class="btn-publish">حفظ</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="onlineModal">
+    <div class="modal">
+      <h3 style="margin:0;">المتصلون الآن</h3>
+      <div id="onlineModalList" style="display:grid; gap:8px;"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" data-close="onlineModal">إغلاق</button>
+      </div>
+    </div>
+  </div>
+
   <nav class="bottom-nav">
-    <button data-tab="home" class="active">الرئيسية</button>
-    <button data-tab="market">البيع والشراء</button>
-    <button data-tab="dating">التعارف</button>
-    <button data-tab="online">المتصلون</button>
-    <button data-tab="profile">حسابي</button>
+    <button data-tab="ideas" class="active"><span class="ico">💡</span>أفكار وأسئلة</button>
+    <button data-tab="jobs"><span class="ico">🛠️</span>المهن</button>
+    <button data-tab="city"><span class="ico">🏙️</span>المدينة</button>
+    <button data-tab="market"><span class="ico">🛒</span>البيع والشراء</button>
+    <button data-tab="dating"><span class="ico">💍</span>تعارف/زواج</button>
   </nav>
 
   <script>
     const MOROCCAN_CITIES = [
-      "الدار البيضاء", "الرباط", "سلا", "تمارة", "القنيطرة", "فاس", "مكناس", "مراكش",
-      "طنجة", "تطوان", "المضيق", "الفنيدق", "أكادير", "إنزكان", "آيت ملول", "تزنيت",
-      "وجدة", "جرسيف", "توريرت", "تازة", "الناظور", "الدريوش", "الحسيمة", "بركان",
+      "جرسيف", "الرباط", "الدار البيضاء", "وجدة", "تازة", "توريرت", "فاس", "مكناس",
+      "مراكش", "طنجة", "تطوان", "المضيق", "الفنيدق", "أكادير", "إنزكان", "آيت ملول",
+      "تزنيت", "الناظور", "الدريوش", "الحسيمة", "بركان", "سلا", "تمارة", "القنيطرة",
       "بني ملال", "خريبكة", "خنيفرة", "أزيلال", "الفقيه بن صالح", "آسفي", "الجديدة",
       "سطات", "برشيد", "المحمدية", "الرشيدية", "ورزازات", "زاكورة", "ميدلت", "كلميم",
       "طانطان", "سيدي إفني", "العيون", "السمارة", "بوجدور", "الداخلة", "العرائش",
       "القصر الكبير", "شفشاون", "سيدي قاسم", "سيدي سليمان", "تارودانت"
     ];
 
-    const KEYS = {
-      products: "radar_products_v2",
-      dating: "radar_dating_v2",
-      profile: "radar_profile_v2"
-    };
+    const STORE_KEY = "city_radar_v3_items";
+    const PROFILE_KEY = "city_radar_v3_profile";
 
-    function makeAvatar(name = "م", bg = "#0b7a5b") {
-      const letter = (name.trim()[0] || "م").toUpperCase();
+    let currentTab = "ideas";
+    let currentFilter = "all";
+    let selectedCity = "جرسيف";
+
+    function svgAvatar(label = "م", color = "#138a5b") {
+      const ch = (label.trim()[0] || "م").toUpperCase();
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160">
-        <rect width="160" height="160" rx="80" fill="${bg}"/>
+        <rect width="160" height="160" rx="80" fill="${color}"/>
         <text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle"
-          font-family="sans-serif" font-size="68" fill="#ffffff">${letter}</text>
+          font-family="sans-serif" font-size="68" fill="#fff">${ch}</text>
       </svg>`;
       return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
     }
@@ -240,167 +309,291 @@
       });
     }
 
-    function seedIfEmpty() {
-      if (!localStorage.getItem(KEYS.products)) {
-        localStorage.setItem(KEYS.products, JSON.stringify([
-          { id: 1, title: "عاكس ضخ شمسي 5.5kW", price: 6800, city: "جرسيف", seller: "سي محمد", image: makeAvatar("S", "#0b7a5b"), online: true },
-          { id: 2, title: "هاتف مستعمل بحالة جيدة", price: 1950, city: "وجدة", seller: "ياسين", image: makeAvatar("Y", "#1d4ed8"), online: false }
+    function seedData() {
+      if (!localStorage.getItem(STORE_KEY)) {
+        localStorage.setItem(STORE_KEY, JSON.stringify([
+          {
+            id: 1, tab: "ideas", kind: "question", city: "جرسيف",
+            title: "سؤال: ما أفضل طريقة لتنظيم صيانة الآبار؟",
+            body: "تبادل خبرة بين الحرفيين والسكان",
+            online: true, author: "حرفي جرسيف",
+            replies: ["جدولة فحص دوري قبل الصيف."]
+          },
+          {
+            id: 2, tab: "ideas", kind: "idea", city: "الرباط",
+            title: "فكرة: نقطة تبادل أدوات مشتركة للحي",
+            body: "لتقليل التكلفة على الجميع",
+            online: true, author: "مواطن",
+            replies: ["فكرة عملية جداً إذا وُجد سجل استلام."]
+          },
+          {
+            id: 3, tab: "jobs", kind: "job", city: "جرسيف",
+            title: "كهرباء المباني والضخ الشمسي",
+            body: "تركيب وصيانة الأنظمة الشمسية ومضخات 380V.",
+            online: true, author: "سي محمد",
+            image: svgAvatar("ك", "#0e6f49"),
+            replies: []
+          },
+          {
+            id: 4, tab: "city", kind: "idea", city: "جرسيف",
+            title: "تنبيه: أشغال إصلاح الإنارة العمومية",
+            body: "متابعة مستجدات الأحياء والخدمات المحلية.",
+            online: false, author: "نبض المدينة",
+            replies: []
+          },
+          {
+            id: 5, tab: "market", kind: "market", city: "جرسيف",
+            title: "بانو شمسي 585W",
+            body: "حالة ممتازة، متوفر للتسليم المحلي.",
+            price: 1650, online: true, author: "أمين",
+            image: svgAvatar("S", "#138a5b"),
+            replies: []
+          },
+          {
+            id: 6, tab: "dating", kind: "dating", city: "وجدة",
+            title: "ياسين، 28 سنة",
+            body: "مهتم بالعمل الحر والأسفار.",
+            online: true, author: "ياسين",
+            image: svgAvatar("ي", "#4b38b3"),
+            replies: []
+          }
         ]));
       }
-      if (!localStorage.getItem(KEYS.dating)) {
-        localStorage.setItem(KEYS.dating, JSON.stringify([
-          { id: 1, name: "سلمى", age: 26, city: "الرباط", bio: "مهتمة بالتصوير والرحلات", avatar: makeAvatar("س", "#9b1c4a"), online: true },
-          { id: 2, name: "أمين", age: 29, city: "تازة", bio: "تقني ومحب للرياضة", avatar: makeAvatar("أ", "#0b7a5b"), online: true }
-        ]));
-      }
-      if (!localStorage.getItem(KEYS.profile)) {
-        localStorage.setItem(KEYS.profile, JSON.stringify({
-          name: "مستخدم رادار", city: "جرسيف", online: true, avatar: makeAvatar("ر", "#0b7a5b")
+      if (!localStorage.getItem(PROFILE_KEY)) {
+        localStorage.setItem(PROFILE_KEY, JSON.stringify({
+          name: "مستخدم رادار", city: "جرسيف", online: true, avatar: svgAvatar("ر", "#138a5b")
         }));
       }
     }
 
-    function populateCities() {
-      const globalSel = document.getElementById("globalCityFilter");
-      globalSel.innerHTML = `<option value="ALL">كل المدن المغربية</option>` +
-        MOROCCAN_CITIES.map(c => `<option value="${c}">${c}</option>`).join("");
-      ["prodCity", "dateCity", "myCity"].forEach(id => {
-        document.getElementById(id).innerHTML = MOROCCAN_CITIES.map(c => `<option value="${c}">${c}</option>`).join("");
+    function getItems() { return JSON.parse(localStorage.getItem(STORE_KEY) || "[]"); }
+    function saveItems(items) { localStorage.setItem(STORE_KEY, JSON.stringify(items)); }
+    function getProfile() { return JSON.parse(localStorage.getItem(PROFILE_KEY)); }
+
+    function populateCitySelects(filterText = "") {
+      const q = filterText.trim().toLowerCase();
+      const cities = MOROCCAN_CITIES.filter(c => !q || c.toLowerCase().includes(q));
+      const list = cities.length ? cities : MOROCCAN_CITIES;
+      const citySelect = document.getElementById("citySelect");
+      citySelect.innerHTML = `<option value="ALL">كل المدن</option>` +
+        list.map(c => `<option value="${c}">${c}</option>`).join("");
+      citySelect.value = list.includes(selectedCity) || selectedCity === "ALL" ? selectedCity : list[0];
+      selectedCity = citySelect.value;
+
+      ["formCity", "profileCity"].forEach(id => {
+        const el = document.getElementById(id);
+        el.innerHTML = MOROCCAN_CITIES.map(c => `<option value="${c}">${c}</option>`).join("");
+        el.value = selectedCity === "ALL" ? "جرسيف" : selectedCity;
       });
+      document.getElementById("activeCityLabel").textContent =
+        "المدينة: " + (selectedCity === "ALL" ? "كل المدن" : selectedCity);
     }
 
-    function getProfile() { return JSON.parse(localStorage.getItem(KEYS.profile)); }
+    function renderSubFilters() {
+      const box = document.getElementById("subFilters");
+      if (currentTab === "ideas") {
+        box.innerHTML = `
+          <button class="filter-chip ${currentFilter === "all" ? "active" : ""}" data-f="all">الكل</button>
+          <button class="filter-chip ${currentFilter === "idea" ? "active" : ""}" data-f="idea">💡</button>
+          <button class="filter-chip ${currentFilter === "question" ? "active" : ""}" data-f="question">❓</button>
+        `;
+      } else {
+        box.innerHTML = `<span class="filter-chip active">الكل</span>`;
+      }
+      box.querySelectorAll("[data-f]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          currentFilter = btn.dataset.f;
+          renderAll();
+        });
+      });
+    }
 
     function renderAll() {
-      const city = document.getElementById("globalCityFilter").value;
-      const products = JSON.parse(localStorage.getItem(KEYS.products) || "[]");
-      const dating = JSON.parse(localStorage.getItem(KEYS.dating) || "[]");
-      const me = getProfile();
+      renderSubFilters();
+      const items = getItems();
+      const filtered = items.filter(it => {
+        const matchTab = it.tab === currentTab;
+        const matchCity = selectedCity === "ALL" || it.city === selectedCity;
+        const matchSub = currentTab !== "ideas" || currentFilter === "all" || it.kind === currentFilter;
+        return matchTab && matchCity && matchSub;
+      });
 
-      const fp = city === "ALL" ? products : products.filter(p => p.city === city);
-      const fd = city === "ALL" ? dating : dating.filter(d => d.city === city);
-
-      document.getElementById("marketList").innerHTML = fp.map(p => `
+      document.getElementById("feedList").innerHTML = filtered.map(it => `
         <article class="card">
-          <img class="card-media" src="${p.image || makeAvatar(p.title, "#0b7a5b")}" alt="${p.title}" />
-          <div class="card-body">
-            <div class="row"><strong>${p.title}</strong><span class="price">${p.price} درهم</span></div>
-            <div class="row">
-              <span class="muted">${p.seller} • ${p.city}</span>
-              <span class="${p.online ? "badge-online" : "badge-offline"}">${p.online ? "متصل الآن" : "غير متصل"}</span>
+          <div class="card-top">
+            <span class="city-badge">${it.city}</span>
+            <span class="${it.online ? "online-pill" : "offline-pill"}">${it.online ? "متصل الآن" : "غير متصل"}</span>
+          </div>
+          ${it.tab === "dating" ? `
+            <div class="person-row">
+              <img class="avatar" src="${it.image || svgAvatar(it.title, "#4b38b3")}" alt="${it.title}" />
+              <div>
+                <h3 class="card-title" style="margin:0;">${it.title}</h3>
+                <div style="font-size:0.85rem; color:var(--muted);">${it.author || ""}</div>
+              </div>
             </div>
+          ` : `
+            <h3 class="card-title">${it.title}</h3>
+            ${it.image ? `<img class="media-img" src="${it.image}" alt="${it.title}" />` : ""}
+          `}
+          ${it.price ? `<div class="price-tag" style="margin-bottom:6px;">${it.price} درهم</div>` : ""}
+          <p class="card-body">${it.body || ""}</p>
+          <div class="reply-box">
+            ${(it.replies || []).map(r => `<div class="reply-item">${r}</div>`).join("")}
+            <form class="reply-form" data-id="${it.id}">
+              <input placeholder="إضافة جواب..." required />
+              <button class="reply-send" type="submit">↩</button>
+            </form>
           </div>
         </article>
-      `).join("") || `<p class="muted">لا توجد منتجات في هذه المدينة.</p>`;
+      `).join("") || `<div class="card"><p class="card-body" style="margin:0;">لا توجد عناصر في هذا القسم حالياً.</p></div>`;
 
-      document.getElementById("datingList").innerHTML = fd.map(d => `
-        <article class="card">
-          <div class="card-body">
-            <div class="row" style="justify-content:flex-start; gap:12px;">
-              <img class="avatar" src="${d.avatar || makeAvatar(d.name, "#9b1c4a")}" alt="${d.name}" />
-              <div><div><strong>${d.name}</strong>، ${d.age} سنة</div><div class="muted">${d.city}</div></div>
-              <span class="${d.online ? "badge-online" : "badge-offline"}" style="margin-inline-start:auto;">${d.online ? "متصل الآن" : "غير متصل"}</span>
-            </div>
-            <p class="muted" style="margin:0;">${d.bio || ""}</p>
-          </div>
-        </article>
-      `).join("") || `<p class="muted">لا توجد ملفات تعارف في هذه المدينة.</p>`;
-
-      const onlinePeople = [
-        { name: `${me.name} (أنت)`, city: me.city, avatar: me.avatar, online: me.online },
-        ...fd.filter(d => d.online),
-        ...fp.filter(p => p.online).map(p => ({ name: p.seller, city: p.city, avatar: p.image, online: true }))
-      ].filter(x => x.online);
-
-      document.getElementById("onlineList").innerHTML = onlinePeople.map(u => `
-        <article class="card">
-          <div class="card-body row" style="justify-content:flex-start; gap:12px;">
-            <img class="avatar" src="${u.avatar || makeAvatar(u.name, "#0b7a5b")}" alt="${u.name}" />
-            <div style="flex:1"><div><strong>${u.name}</strong></div><div class="muted">${u.city}</div></div>
-            <span class="badge-online">متصل الآن</span>
-          </div>
-        </article>
-      `).join("") || `<p class="muted">لا يوجد متصلون حالياً.</p>`;
-
-      document.getElementById("homeFeed").innerHTML = `
-        <article class="card"><div class="card-body"><strong>المنتجات</strong><span class="price">${fp.length}</span></div></article>
-        <article class="card"><div class="card-body"><strong>ملفات التعارف</strong><span class="price">${fd.length}</span></div></article>
-        <article class="card"><div class="card-body"><strong>المتصلون الآن</strong><span class="price">${onlinePeople.length}</span></div></article>
-      `;
-
-      document.getElementById("myName").value = me.name;
-      document.getElementById("myCity").value = me.city;
-      document.getElementById("myOnline").checked = !!me.online;
-      document.getElementById("myAvatarPreview").src = me.avatar || makeAvatar(me.name, "#0b7a5b");
+      document.querySelectorAll(".reply-form").forEach(form => {
+        form.addEventListener("submit", (e) => {
+          e.preventDefault();
+          const input = form.querySelector("input");
+          const text = input.value.trim();
+          if (!text) return;
+          const all = getItems();
+          const target = all.find(x => String(x.id) === form.dataset.id);
+          if (target) {
+            target.replies = target.replies || [];
+            target.replies.push(text);
+            saveItems(all);
+            renderAll();
+          }
+        });
+      });
     }
 
-    document.querySelectorAll("nav.bottom-nav button").forEach(btn => {
+    function openModal(id) { document.getElementById(id).classList.add("open"); }
+    function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+    document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", () => closeModal(b.dataset.close)));
+
+    document.querySelectorAll(".bottom-nav button").forEach(btn => {
       btn.addEventListener("click", () => {
-        document.querySelectorAll("nav.bottom-nav button").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".bottom-nav button").forEach(b => b.classList.remove("active"));
         btn.classList.add("active");
-        document.querySelectorAll("section.tab-panel").forEach(p => p.classList.remove("active"));
-        document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+        currentTab = btn.dataset.tab;
+        currentFilter = "all";
+        renderAll();
       });
     });
 
-    document.getElementById("globalCityFilter").addEventListener("change", renderAll);
-
-    document.getElementById("productForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const fileImg = await compressImage(document.getElementById("prodImageFile").files[0]);
-      const urlImg = document.getElementById("prodImageUrl").value.trim();
-      const title = document.getElementById("prodTitle").value.trim();
-      const products = JSON.parse(localStorage.getItem(KEYS.products) || "[]");
-      products.unshift({
-        id: Date.now(), title, price: Number(document.getElementById("prodPrice").value),
-        city: document.getElementById("prodCity").value, seller: document.getElementById("prodSeller").value.trim(),
-        image: fileImg || urlImg || makeAvatar(title, "#0b7a5b"), online: getProfile().online
-      });
-      localStorage.setItem(KEYS.products, JSON.stringify(products));
-      e.target.reset();
+    document.getElementById("citySelect").addEventListener("change", (e) => {
+      selectedCity = e.target.value;
+      document.getElementById("activeCityLabel").textContent =
+        "المدينة: " + (selectedCity === "ALL" ? "كل المدن" : selectedCity);
       renderAll();
     });
 
-    document.getElementById("datingForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const name = document.getElementById("dateName").value.trim();
-      const fileAvatar = await compressImage(document.getElementById("dateAvatarFile").files[0], 320, 0.75);
-      const dating = JSON.parse(localStorage.getItem(KEYS.dating) || "[]");
-      dating.unshift({
-        id: Date.now(), name, age: Number(document.getElementById("dateAge").value),
-        city: document.getElementById("dateCity").value, bio: document.getElementById("dateBio").value.trim(),
-        avatar: fileAvatar || makeAvatar(name, "#9b1c4a"), online: true
-      });
-      localStorage.setItem(KEYS.dating, JSON.stringify(dating));
-      e.target.reset();
+    document.getElementById("citySearch").addEventListener("input", (e) => {
+      populateCitySelects(e.target.value);
       renderAll();
+    });
+
+    const kindEl = document.getElementById("formKind");
+    kindEl.addEventListener("change", () => {
+      document.getElementById("formPrice").style.display = kindEl.value === "market" ? "block" : "none";
+      document.getElementById("formAge").style.display = kindEl.value === "dating" ? "block" : "none";
+    });
+
+    document.getElementById("openCreateBtn").addEventListener("click", () => {
+      const map = { ideas: "question", jobs: "job", city: "idea", market: "market", dating: "dating" };
+      kindEl.value = map[currentTab] || "question";
+      kindEl.dispatchEvent(new Event("change"));
+      openModal("createModal");
+    });
+
+    document.getElementById("createForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const me = getProfile();
+      const kind = kindEl.value;
+      const tabMap = { question: "ideas", idea: "ideas", job: "jobs", market: "market", dating: "dating" };
+      const fileImg = await compressImage(document.getElementById("formImageFile").files[0]);
+      const urlImg = document.getElementById("formImageUrl").value.trim();
+      const titleInput = document.getElementById("formTitle").value.trim();
+      const age = document.getElementById("formAge").value;
+      const title = kind === "question" ? "سؤال: " + titleInput
+        : kind === "idea" ? "فكرة: " + titleInput
+        : kind === "dating" && age ? `${titleInput}، ${age} سنة` : titleInput;
+
+      const items = getItems();
+      items.unshift({
+        id: Date.now(),
+        tab: tabMap[kind],
+        kind,
+        city: document.getElementById("formCity").value,
+        title,
+        body: document.getElementById("formBody").value.trim(),
+        price: kind === "market" ? Number(document.getElementById("formPrice").value || 0) : 0,
+        online: !!me.online,
+        author: me.name,
+        image: fileImg || urlImg || (kind === "dating" ? svgAvatar(titleInput, "#4b38b3") : ""),
+        replies: []
+      });
+      saveItems(items);
+      e.target.reset();
+      closeModal("createModal");
+      renderAll();
+    });
+
+    document.getElementById("openProfileBtn").addEventListener("click", () => {
+      const me = getProfile();
+      document.getElementById("profileName").value = me.name;
+      document.getElementById("profileCity").value = me.city;
+      document.getElementById("profileOnline").checked = !!me.online;
+      document.getElementById("profileAvatarPreview").src = me.avatar || svgAvatar(me.name);
+      openModal("profileModal");
     });
 
     document.getElementById("profileForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const prev = getProfile();
-      const fileAvatar = await compressImage(document.getElementById("myAvatarFile").files[0], 320, 0.75);
-      const name = document.getElementById("myName").value.trim() || "مستخدم رادار";
-      localStorage.setItem(KEYS.profile, JSON.stringify({
-        ...prev, name, city: document.getElementById("myCity").value,
-        online: document.getElementById("myOnline").checked,
-        avatar: fileAvatar || prev.avatar || makeAvatar(name, "#0b7a5b")
+      const fileAv = await compressImage(document.getElementById("profileAvatarFile").files[0], 320, 0.75);
+      const name = document.getElementById("profileName").value.trim() || "مستخدم رادار";
+      localStorage.setItem(PROFILE_KEY, JSON.stringify({
+        name,
+        city: document.getElementById("profileCity").value,
+        online: document.getElementById("profileOnline").checked,
+        avatar: fileAv || prev.avatar || svgAvatar(name)
       }));
+      closeModal("profileModal");
       renderAll();
     });
 
-    document.getElementById("resetDemoBtn").addEventListener("click", () => {
-      Object.values(KEYS).forEach(k => localStorage.removeItem(k));
-      seedIfEmpty();
+    document.getElementById("resetDataBtn").addEventListener("click", () => {
+      localStorage.removeItem(STORE_KEY);
+      localStorage.removeItem(PROFILE_KEY);
+      seedData();
+      closeModal("profileModal");
       renderAll();
+    });
+
+    document.getElementById("openOnlineBtn").addEventListener("click", () => {
+      const me = getProfile();
+      const users = [
+        { name: `${me.name} (أنت)`, city: me.city, avatar: me.avatar, online: me.online },
+        ...getItems().filter(x => x.online).map(x => ({
+          name: x.author || x.title, city: x.city, avatar: x.image || svgAvatar(x.title), online: true
+        }))
+      ].filter(u => u.online);
+      document.getElementById("onlineModalList").innerHTML = users.map(u => `
+        <div class="person-row" style="margin:0; padding:8px; background:var(--surface-2); border-radius:12px;">
+          <img class="avatar" src="${u.avatar || svgAvatar(u.name)}" alt="${u.name}" />
+          <div style="flex:1"><strong>${u.name}</strong><div style="font-size:0.82rem; color:var(--muted);">${u.city}</div></div>
+          <span class="online-pill">متصل الآن</span>
+        </div>
+      `).join("");
+      openModal("onlineModal");
     });
 
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
     }
 
-    seedIfEmpty();
-    populateCities();
+    seedData();
+    populateCitySelects();
     renderAll();
   </script>
 </body>
