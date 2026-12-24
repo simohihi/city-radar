@@ -3,10 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#138a5b" />
+  <meta name="theme-color" content="#0b7a5b" />
   <title>رادار المدينة — City Radar</title>
   <link rel="manifest" href="./manifest.json" />
-  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png" />
   <style>
     :root {
       --bg: #eef2f0;
@@ -378,30 +379,33 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
+    function escapeHtml(value = "") {
+      return String(value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function safeMediaUrl(url = "") {
+      const trimmed = String(url).trim();
+      if (/^(https?:\/\/|data:image\/(png|jpeg|jpg|webp|gif);|blob:)/i.test(trimmed)) {
+        return trimmed;
+      }
+      return "";
+    }
+
     const SUPABASE_URL = "https://hjyeqewiorbuaxqxyxkb.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_tOJsZ1esivYBCXabooAkNw_Us2rcBlH";
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
     async function uploadMedia(file) {
-      const ext = (file.name.split(".").pop() || "bin").toLowerCase();
+      const ext = (file.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "") || "bin";
       const path = `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
       const { error } = await sb.storage.from("chat-media").upload(path, file);
       if (error) throw error;
       return sb.storage.from("chat-media").getPublicUrl(path).data.publicUrl;
-    }
-
-    async function sendMessage({ sender_name, peer_name, city = "", text = "", file = null }) {
-      let media_url = null;
-      let media_type = null;
-      if (file) {
-        media_url = await uploadMedia(file);
-        media_type = file.type && file.type.startsWith("video/") ? "video" : "image";
-      }
-      const { data, error } = await sb.from("messages").insert({
-        sender_name, peer_name, city, text, media_type, media_url
-      }).select().single();
-      if (error) throw error;
-      return data;
     }
 
     function subscribeMessages(onNewMessage) {
@@ -529,7 +533,7 @@
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160">
         <rect width="160" height="160" rx="80" fill="${color}"/>
         <text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle"
-          font-family="sans-serif" font-size="68" fill="#fff">${ch}</text>
+          font-family="sans-serif" font-size="68" fill="#fff">${escapeHtml(ch)}</text>
       </svg>`;
       return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
     }
@@ -644,14 +648,14 @@
       if (citySelect) {
         const prev = selectedCity;
         citySelect.innerHTML = `<option value="ALL">كل المدن</option>` +
-          cities.map(c => `<option value="${c}">${c}</option>`).join("");
+          cities.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
         citySelect.value = cities.includes(prev) ? prev : (prev === "ALL" ? "ALL" : cities[0] || "جرسيف");
       }
       ["formCity", "profileCity"].forEach(id => {
         const el = document.getElementById(id);
         if (!el) return;
         const cur = el.value || selectedCity || "جرسيف";
-        el.innerHTML = MOROCCAN_CITIES.map(c => `<option value="${c}">${c}</option>`).join("");
+        el.innerHTML = MOROCCAN_CITIES.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
         el.value = MOROCCAN_CITIES.includes(cur) ? cur : "جرسيف";
       });
     }
@@ -695,8 +699,8 @@
       }
       box.innerHTML = saved.map(s => `
         <div class="saved-row">
-          <div><strong>${s.title}</strong><div style="font-size:0.78rem; color:var(--muted);">${s.city || ""}</div></div>
-          <button type="button" class="btn-mini" data-unsave="${s.key}">حذف</button>
+          <div><strong>${escapeHtml(s.title)}</strong><div style="font-size:0.78rem; color:var(--muted);">${escapeHtml(s.city || "")}</div></div>
+          <button type="button" class="btn-mini" data-unsave="${escapeHtml(s.key)}">حذف</button>
         </div>
       `).join("");
       box.querySelectorAll("[data-unsave]").forEach(btn => {
@@ -737,12 +741,12 @@
           const preview = last.text
             || (last.mediaType === "video" ? "🎬 فيديو" : last.mediaType === "image" ? "🖼️ صورة" : "");
           return `
-            <div class="inbox-item" data-open-peer="${peer}" data-open-city="${last.city || ""}">
+            <div class="inbox-item" data-open-peer="${escapeHtml(peer)}" data-open-city="${escapeHtml(last.city || "")}">
               <div style="min-width:0; flex:1;">
-                <strong>${peer}</strong>
-                <div class="inbox-preview">${preview}</div>
+                <strong>${escapeHtml(peer)}</strong>
+                <div class="inbox-preview">${escapeHtml(preview)}</div>
               </div>
-              <span style="font-size:0.75rem; color:var(--muted);">${last.time || ""}</span>
+              <span style="font-size:0.75rem; color:var(--muted);">${escapeHtml(last.time || "")}</span>
             </div>
           `;
         }).join("");
@@ -771,7 +775,7 @@
       const msgs = all.filter(m => m.peer === activeChatPeer.name);
       const log = document.getElementById("chatLog");
       if (!msgs.length) {
-        log.innerHTML = `<div style="font-size:0.85rem; color:var(--muted);">ابدأ المحادثة مع ${activeChatPeer.name} (يمكنك إرسال نص، صورة، أو فيديو).</div>`;
+        log.innerHTML = `<div style="font-size:0.85rem; color:var(--muted);">ابدأ المحادثة مع ${escapeHtml(activeChatPeer.name)} (يمكنك إرسال نص، صورة، أو فيديو).</div>`;
         return;
       }
       log.innerHTML = "";
@@ -779,19 +783,20 @@
         const bubble = document.createElement("div");
         const isMe = m.sender_name === me.name;
         bubble.className = "chat-bubble" + (isMe ? " me" : "");
-        if (m.media_url) {
+        const mediaUrl = safeMediaUrl(m.media_url);
+        if (mediaUrl) {
           if (m.media_type === "video") {
             const vid = document.createElement("video");
             vid.className = "chat-media-vid";
-            vid.src = m.media_url;
+            vid.src = mediaUrl;
             vid.controls = true;
             bubble.appendChild(vid);
           } else {
             const img = document.createElement("img");
             img.className = "chat-media-img";
-            img.src = m.media_url;
+            img.src = mediaUrl;
             img.addEventListener("click", () => {
-              document.getElementById("viewerImg").src = m.media_url;
+              document.getElementById("viewerImg").src = mediaUrl;
               document.getElementById("imgViewer").classList.add("open");
             });
             bubble.appendChild(img);
@@ -804,7 +809,7 @@
         }
         const meta = document.createElement("div");
         meta.className = "chat-meta";
-        meta.innerHTML = `<span>${m.sender_name || ""}</span><span>${m.time || ""}</span>`;
+        meta.innerHTML = `<span>${escapeHtml(m.sender_name || "")}</span><span>${escapeHtml(m.time || "")}</span>`;
         bubble.appendChild(meta);
         log.appendChild(bubble);
       });
@@ -822,7 +827,7 @@
       };
       const chips = filterDefs[currentTab] || [["all", "الكل"]];
       filtersBox.innerHTML = chips.map(([k, lbl]) =>
-        `<button type="button" class="filter-chip ${currentFilter === k ? "active" : ""}" data-filter="${k}">${lbl}</button>`
+        `<button type="button" class="filter-chip ${currentFilter === k ? "active" : ""}" data-filter="${escapeHtml(k)}">${escapeHtml(lbl)}</button>`
       ).join("");
       filtersBox.querySelectorAll("[data-filter]").forEach(btn => {
         btn.addEventListener("click", () => {
@@ -844,33 +849,34 @@
         const key = "item_" + it.id;
         const isSaved = savedKeys.has(key);
         const peer = it.author || it.title;
+        const imgSrc = safeMediaUrl(it.image) || svgAvatar(it.title, "#4b38b3");
         return `
         <article class="card">
           <div class="card-top">
-            <span class="city-badge">${it.city}</span>
+            <span class="city-badge">${escapeHtml(it.city)}</span>
             <span class="${it.online ? "online-pill" : "offline-pill"}">${it.online ? "متصل الآن" : "غير متصل"}</span>
           </div>
           ${it.tab === "dating" ? `
             <div class="person-row">
-              <img class="avatar" src="${it.image || svgAvatar(it.title, "#4b38b3")}" alt="${it.title}" />
+              <img class="avatar" src="${escapeHtml(imgSrc)}" alt="${escapeHtml(it.title)}" />
               <div>
-                <h3 class="card-title" style="margin:0;">${it.title}</h3>
-                <div style="font-size:0.85rem; color:var(--muted);">${it.author || ""}</div>
+                <h3 class="card-title" style="margin:0;">${escapeHtml(it.title)}</h3>
+                <div style="font-size:0.85rem; color:var(--muted);">${escapeHtml(it.author || "")}</div>
               </div>
             </div>
           ` : `
-            <h3 class="card-title">${it.title}</h3>
-            ${it.image ? `<img class="media-img" src="${it.image}" alt="${it.title}" />` : ""}
+            <h3 class="card-title">${escapeHtml(it.title)}</h3>
+            ${safeMediaUrl(it.image) ? `<img class="media-img" src="${escapeHtml(safeMediaUrl(it.image))}" alt="${escapeHtml(it.title)}" />` : ""}
           `}
-          ${it.price ? `<div class="price-tag" style="margin-bottom:6px;">${it.price} درهم</div>` : ""}
-          <p class="card-body">${it.body || ""}</p>
+          ${it.price ? `<div class="price-tag" style="margin-bottom:6px;">${Number(it.price) || 0} درهم</div>` : ""}
+          <p class="card-body">${escapeHtml(it.body || "")}</p>
           <div class="card-actions">
-            <button type="button" class="btn-mini chat" data-chat-peer="${peer}" data-chat-city="${it.city}">💬 مراسلة</button>
-            <button type="button" class="btn-mini ${isSaved ? "saved" : ""}" data-save-key="${key}" data-save-title="${it.title}" data-save-city="${it.city}">${isSaved ? "★ محفوظ" : "☆ حفظ"}</button>
+            <button type="button" class="btn-mini chat" data-chat-peer="${escapeHtml(peer)}" data-chat-city="${escapeHtml(it.city)}">💬 مراسلة</button>
+            <button type="button" class="btn-mini ${isSaved ? "saved" : ""}" data-save-key="${escapeHtml(key)}" data-save-title="${escapeHtml(it.title)}" data-save-city="${escapeHtml(it.city)}">${isSaved ? "★ محفوظ" : "☆ حفظ"}</button>
           </div>
           <div class="reply-box">
-            ${(it.replies || []).map(r => `<div class="reply-item">${r}</div>`).join("")}
-            <form class="reply-form" data-id="${it.id}">
+            ${(it.replies || []).map(r => `<div class="reply-item">${escapeHtml(r)}</div>`).join("")}
+            <form class="reply-form" data-id="${escapeHtml(it.id)}">
               <input placeholder="إضافة جواب..." required />
               <button class="reply-send" type="submit">↩</button>
             </form>
@@ -951,7 +957,7 @@
       const kind = kindEl.value;
       const tabMap = { question: "ideas", idea: "ideas", job: "jobs", market: "market", dating: "dating" };
       const fileImg = await compressImageDataUrl(document.getElementById("formImageFile").files[0]);
-      const urlImg = document.getElementById("formImageUrl").value.trim();
+      const urlImg = safeMediaUrl(document.getElementById("formImageUrl").value.trim());
       const titleInput = document.getElementById("formTitle").value.trim();
       const age = document.getElementById("formAge").value;
       const title = kind === "question" ? "سؤال: " + titleInput
@@ -983,7 +989,7 @@
       document.getElementById("profileName").value = me.name;
       document.getElementById("profileCity").value = me.city;
       document.getElementById("profileOnline").checked = !!me.online;
-      document.getElementById("profileAvatarPreview").src = me.avatar || svgAvatar(me.name);
+      document.getElementById("profileAvatarPreview").src = safeMediaUrl(me.avatar) || svgAvatar(me.name);
       renderSavedList();
       openModal("profileModal");
     });
@@ -1045,18 +1051,19 @@
 
       document.getElementById("onlineModalList").innerHTML = users.map(u => {
         const isSaved = savedKeys.has(u.key);
+        const av = safeMediaUrl(u.avatar) || svgAvatar(u.name);
         return `
         <div class="online-item">
-          <img class="avatar" src="${u.avatar || svgAvatar(u.name)}" alt="${u.name}" />
+          <img class="avatar" src="${escapeHtml(av)}" alt="${escapeHtml(u.name)}" />
           <div style="flex:1; min-width:120px;">
-            <strong>${u.name}</strong>
-            <div style="font-size:0.82rem; color:var(--muted);">${u.city}</div>
+            <strong>${escapeHtml(u.name)}</strong>
+            <div style="font-size:0.82rem; color:var(--muted);">${escapeHtml(u.city)}</div>
           </div>
           <span class="online-pill">متصل الآن</span>
           ${u.isMe ? "" : `
             <div class="card-actions" style="margin:0;">
-              <button type="button" class="btn-mini chat" data-peer-chat="${u.rawName}" data-peer-city="${u.city}">💬 مراسلة</button>
-              <button type="button" class="btn-mini ${isSaved ? "saved" : ""}" data-peer-save="${u.key}" data-peer-title="${u.rawName}" data-peer-city="${u.city}">${isSaved ? "★ محفوظ" : "☆ حفظ"}</button>
+              <button type="button" class="btn-mini chat" data-peer-chat="${escapeHtml(u.rawName)}" data-peer-city="${escapeHtml(u.city)}">💬 مراسلة</button>
+              <button type="button" class="btn-mini ${isSaved ? "saved" : ""}" data-peer-save="${escapeHtml(u.key)}" data-peer-title="${escapeHtml(u.rawName)}" data-peer-city="${escapeHtml(u.city)}">${isSaved ? "★ محفوظ" : "☆ حفظ"}</button>
             </div>
           `}
         </div>
@@ -1131,7 +1138,11 @@
     });
 
     if ("serviceWorker" in navigator) {
-      window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch((err) => {
+          console.warn("SW register failed:", err);
+        });
+      });
     }
 
     seedData();
