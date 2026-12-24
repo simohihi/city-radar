@@ -1,5 +1,11 @@
-const CACHE_NAME ='city-radar-v5'
-const ASSETS = ['./', './index.html', './manifest.json'];
+const CACHE_NAME = 'city-radar-v8';
+const ASSETS = [
+  './',
+  './index.html',
+  './manifest.json',
+  './launchericon-192x192.png',
+  './launchericon-512x512.png'
+];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
