@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#0b7a5b" />
   <title>رادار المدينة — City Radar</title>
   <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
-  <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./launchericon-192x192.png" />
+  <link rel="apple-touch-icon" sizes="192x192" href="./launchericon-192x192.png" />
   <style>
     :root {
       --bg: #eef2f0;
@@ -83,6 +83,7 @@
       background: var(--brand); color: #fff; border: none; border-radius: 10px;
       padding: 9px 14px; font-weight: 700; cursor: pointer; white-space: nowrap;
     }
+    .btn-publish:disabled { opacity: 0.6; cursor: not-allowed; }
     .filter-row {
       display: flex; align-items: center; justify-content: flex-start; gap: 8px;
       margin-bottom: 12px; flex-wrap: wrap;
@@ -325,7 +326,7 @@
         <button type="button" class="btn-mini chat" id="inboxNewChatBtn">+ محادثة جديدة</button>
       </div>
       <div style="font-size:0.8rem; color:var(--muted);">
-        المراسلة والوسائط مرتبطة بـ Supabase مع نسخة احتياطية محلية في IndexedDB.
+        المراسلة والوسائط مرتبطة بـ Supabase مع حفظ محلي تلقائي في IndexedDB عند تعذر الاتصال.
       </div>
       <div id="inboxList" style="display:grid; gap:8px;"></div>
       <div class="modal-actions">
@@ -456,59 +457,84 @@
       return dbPromise;
     }
 
-    async function addChatMessage(msg) {
+    async function saveLocalMessage(record) {
       const db = await openMediaDB();
-      const me = getProfile();
-      const peer = msg.peer || msg.peer_name || "عام";
-      const payload = {
-        sender_name: msg.sender_name || me.name || "مستخدم",
-        peer_name: peer,
-        city: msg.city || "",
-        text: msg.text || "",
-        media_type: msg.media_type || msg.mediaType || null,
-        media_url: msg.media_url || null
-      };
-
-      if (msg.file) {
-        payload.media_url = await uploadMedia(msg.file);
-        payload.media_type = msg.file.type && msg.file.type.startsWith("video/") ? "video" : "image";
-      }
-
-      const { data, error } = await sb.from("messages").insert(payload).select().single();
-      if (error) throw error;
-
-      const localRecord = {
-        ...msg,
-        ...data,
-        peer,
-        mediaType: data.media_type,
-        mediaBlob: msg.mediaBlob || null,
-        time: msg.time || new Date().toLocaleTimeString("ar-MA", { hour: "2-digit", minute: "2-digit" })
-      };
-
       return new Promise((resolve, reject) => {
         const tx = db.transaction(MSG_STORE, "readwrite");
-        const req = tx.objectStore(MSG_STORE).put(localRecord);
+        const req = tx.objectStore(MSG_STORE).put(record);
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
       });
     }
 
-    async function getAllChatMessages() {
-      const { data, error } = await sb
-        .from("messages")
-        .select("*")
-        .order("created_at", { ascending: true });
-      if (!error && Array.isArray(data)) {
-        return data.map(row => ({
-          ...row,
-          peer: row.peer_name,
-          mediaType: row.media_type,
-          time: row.created_at
-            ? new Date(row.created_at).toLocaleTimeString("ar-MA", { hour: "2-digit", minute: "2-digit" })
-            : ""
-        }));
+    async function addChatMessage(msg) {
+      const me = getProfile();
+      const peer = msg.peer || msg.peer_name || "عام";
+      const time = msg.time || new Date().toLocaleTimeString("ar-MA", { hour: "2-digit", minute: "2-digit" });
+      const mediaType = msg.file
+        ? (msg.file.type && msg.file.type.startsWith("video/") ? "video" : "image")
+        : (msg.media_type || msg.mediaType || null);
+
+      const payload = {
+        sender_name: msg.sender_name || me.name || "مستخدم",
+        peer_name: peer,
+        city: msg.city || "",
+        text: msg.text || "",
+        media_type: mediaType,
+        media_url: msg.media_url || null
+      };
+
+      try {
+        if (msg.file) {
+          payload.media_url = await uploadMedia(msg.file);
+        }
+        const { data, error } = await sb.from("messages").insert(payload).select().single();
+        if (error) throw error;
+
+        const localRecord = {
+          ...msg,
+          ...data,
+          peer,
+          mediaType: data.media_type,
+          mediaBlob: msg.mediaBlob || null,
+          time,
+          synced: true
+        };
+        await saveLocalMessage(localRecord);
+        return { synced: true, record: localRecord };
+      } catch (err) {
+        const fallbackUrl = msg.mediaBlob && mediaType === "image"
+          ? await blobToDataUrl(msg.mediaBlob)
+          : "";
+        const localRecord = {
+          sender_name: payload.sender_name,
+          peer_name: peer,
+          peer,
+          city: payload.city,
+          text: payload.text,
+          media_type: mediaType,
+          mediaType,
+          media_url: fallbackUrl,
+          mediaBlob: msg.mediaBlob || null,
+          time,
+          synced: false
+        };
+        await saveLocalMessage(localRecord);
+        return { synced: false, error: err, record: localRecord };
       }
+    }
+
+    function blobToDataUrl(blob) {
+      return new Promise((resolve) => {
+        if (!blob) return resolve("");
+        const reader = new FileReader();
+        reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
+        reader.onerror = () => resolve("");
+        reader.readAsDataURL(blob);
+      });
+    }
+
+    async function getLocalChatMessages() {
       const db = await openMediaDB();
       return new Promise((resolve, reject) => {
         const tx = db.transaction(MSG_STORE, "readonly");
@@ -516,6 +542,29 @@
         req.onsuccess = () => resolve(req.result || []);
         req.onerror = () => reject(req.error);
       });
+    }
+
+    async function getAllChatMessages() {
+      const localRows = await getLocalChatMessages();
+      const { data, error } = await sb
+        .from("messages")
+        .select("*")
+        .order("created_at", { ascending: true });
+
+      if (!error && Array.isArray(data)) {
+        const remoteRows = data.map(row => ({
+          ...row,
+          peer: row.peer_name,
+          mediaType: row.media_type,
+          synced: true,
+          time: row.created_at
+            ? new Date(row.created_at).toLocaleTimeString("ar-MA", { hour: "2-digit", minute: "2-digit" })
+            : ""
+        }));
+        const unsyncedLocal = localRows.filter(r => r.synced === false);
+        return [...remoteRows, ...unsyncedLocal];
+      }
+      return localRows;
     }
 
     async function clearAllChatMessages() {
@@ -674,7 +723,7 @@
 
     async function updateInboxBadge() {
       const msgs = await getAllChatMessages();
-      const peers = new Set(msgs.map(m => m.peer).filter(Boolean));
+      const peers = new Set(msgs.map(m => m.peer || m.peer_name).filter(Boolean));
       const badge = document.getElementById("inboxBadge");
       badge.textContent = String(peers.size);
       badge.classList.toggle("show", peers.size > 0);
@@ -730,7 +779,8 @@
       const msgs = await getAllChatMessages();
       const byPeer = new Map();
       msgs.forEach(m => {
-        if (m.peer) byPeer.set(m.peer, m);
+        const peer = m.peer || m.peer_name;
+        if (peer) byPeer.set(peer, m);
       });
       const list = document.getElementById("inboxList");
       const entries = Array.from(byPeer.entries()).reverse();
@@ -738,8 +788,9 @@
         list.innerHTML = `<div style="font-size:0.88rem; color:var(--muted);">لا توجد محادثات بعد. اضغط «+ محادثة جديدة» أو «💬 مراسلة» على أي شخص.</div>`;
       } else {
         list.innerHTML = entries.map(([peer, last]) => {
+          const mediaType = last.media_type || last.mediaType;
           const preview = last.text
-            || (last.mediaType === "video" ? "🎬 فيديو" : last.mediaType === "image" ? "🖼️ صورة" : "");
+            || (mediaType === "video" ? "🎬 فيديو" : mediaType === "image" ? "🖼️ صورة" : "");
           return `
             <div class="inbox-item" data-open-peer="${escapeHtml(peer)}" data-open-city="${escapeHtml(last.city || "")}">
               <div style="min-width:0; flex:1;">
@@ -772,7 +823,7 @@
       if (!activeChatPeer) return;
       const me = getProfile();
       const all = await getAllChatMessages();
-      const msgs = all.filter(m => m.peer === activeChatPeer.name);
+      const msgs = all.filter(m => (m.peer || m.peer_name) === activeChatPeer.name);
       const log = document.getElementById("chatLog");
       if (!msgs.length) {
         log.innerHTML = `<div style="font-size:0.85rem; color:var(--muted);">ابدأ المحادثة مع ${escapeHtml(activeChatPeer.name)} (يمكنك إرسال نص، صورة، أو فيديو).</div>`;
@@ -784,8 +835,9 @@
         const isMe = m.sender_name === me.name;
         bubble.className = "chat-bubble" + (isMe ? " me" : "");
         const mediaUrl = safeMediaUrl(m.media_url);
+        const mediaType = m.media_type || m.mediaType;
         if (mediaUrl) {
-          if (m.media_type === "video") {
+          if (mediaType === "video") {
             const vid = document.createElement("video");
             vid.className = "chat-media-vid";
             vid.src = mediaUrl;
@@ -807,9 +859,10 @@
           p.textContent = m.text;
           bubble.appendChild(p);
         }
+        const statusText = m.synced === false ? " • محلي" : "";
         const meta = document.createElement("div");
         meta.className = "chat-meta";
-        meta.innerHTML = `<span>${escapeHtml(m.sender_name || "")}</span><span>${escapeHtml(m.time || "")}</span>`;
+        meta.innerHTML = `<span>${escapeHtml((m.sender_name || "") + statusText)}</span><span>${escapeHtml(m.time || "")}</span>`;
         bubble.appendChild(meta);
         log.appendChild(bubble);
       });
@@ -1104,6 +1157,7 @@
       e.preventDefault();
       if (!activeChatPeer) return;
       const input = document.getElementById("chatInput");
+      const submitBtn = e.target.querySelector('button[type="submit"]');
       const text = input.value.trim();
       if (!text && !pendingAttachment) return;
 
@@ -1114,20 +1168,33 @@
           })
         : null;
 
-      await addChatMessage({
-        sender_name: me.name,
-        peer: activeChatPeer.name,
-        city: activeChatPeer.city || "",
-        text,
-        file,
-        mediaBlob: pendingAttachment ? pendingAttachment.blob : null,
-        time: new Date().toLocaleTimeString("ar-MA", { hour: "2-digit", minute: "2-digit" })
-      });
+      submitBtn.disabled = true;
+      try {
+        const result = await addChatMessage({
+          sender_name: me.name,
+          peer: activeChatPeer.name,
+          city: activeChatPeer.city || "",
+          text,
+          file,
+          mediaBlob: pendingAttachment ? pendingAttachment.blob : null,
+          time: new Date().toLocaleTimeString("ar-MA", { hour: "2-digit", minute: "2-digit" })
+        });
 
-      input.value = "";
-      setPendingAttachment(null);
-      await renderChatLog();
-      await updateInboxBadge();
+        input.value = "";
+        setPendingAttachment(null);
+        await renderChatLog();
+        await updateInboxBadge();
+
+        if (!result.synced) {
+          const reason = result.error?.message || result.error?.error_description || "تعذر الاتصال بـ Supabase";
+          alert("تم حفظ الرسالة محلياً فقط لأن المزامنة فشلت: " + reason);
+        }
+      } catch (err) {
+        console.error("Send failed:", err);
+        alert("تعذر الإرسال: " + (err?.message || err?.error_description || "تحقق من إعدادات Supabase"));
+      } finally {
+        submitBtn.disabled = false;
+      }
     });
 
     subscribeMessages(async () => {
