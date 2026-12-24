@@ -373,4 +373,771 @@
     <button data-tab="jobs"><span class="ico">🛠️</span>المهن</button>
     <button data-tab="city"><span class="ico">🏙️</span>المدينة</button>
     <button data-tab="market"><span class="ico">🛒</span>البيع والشراء</button>
-    <button data-tab="dating"><span class="ico">💍</span>
+    <button data-tab="dating"><span class="ico">💍</span>تعارف/زواج</button>
+  </nav>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    const SUPABASE_URL = "https://hjyeqewiorbuaxqxyxkb.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_tOJsZ1esivYBCXabooAkNw_Us2rcBlH";
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    async function uploadMedia(file) {
+      const ext = (file.name.split(".").pop() || "bin").toLowerCase();
+      const path = `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+      const { error } = await sb.storage.from("chat-media").upload(path, file);
+      if (error) throw error;
+      return sb.storage.from("chat-media").getPublicUrl(path).data.publicUrl;
+    }
+
+    async function sendMessage({ sender_name, peer_name, city = "", text = "", file = null }) {
+      let media_url = null;
+      let media_type = null;
+      if (file) {
+        media_url = await uploadMedia(file);
+        media_type = file.type && file.type.startsWith("video/") ? "video" : "image";
+      }
+      const { data, error } = await sb.from("messages").insert({
+        sender_name, peer_name, city, text, media_type, media_url
+      }).select().single();
+      if (error) throw error;
+      return data;
+    }
+
+    function subscribeMessages(onNewMessage) {
+      return sb
+        .channel("messages-live")
+        .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" },
+          (payload) => onNewMessage(payload.new))
+        .subscribe();
+    }
+
+    const MOROCCAN_CITIES = [
+      "جرسيف", "الرباط", "الدار البيضاء", "وجدة", "تازة", "توريرت", "فاس", "مكناس",
+      "مراكش", "طنجة", "تطوان", "المضيق", "الفنيدق", "أكادير", "إنزكان", "آيت ملول",
+      "تزنيت", "الناظور", "الدريوش", "الحسيمة", "بركان", "سلا", "تمارة", "القنيطرة",
+      "بني ملال", "خريبكة", "خنيفرة", "أزيلال", "الفقيه بن صالح", "آسفي", "الجديدة",
+      "سطات", "برشيد", "المحمدية", "الرشيدية", "ورزازات", "زاكورة", "ميدلت", "كلميم",
+      "طانطان", "سيدي إفني", "العيون", "السمارة", "بوجدور", "الداخلة", "العرائش",
+      "القصر الكبير", "شفشاون", "سيدي قاسم", "سيدي سليمان", "تارودانت"
+    ];
+
+    const STORE_KEY = "city_radar_v4_items";
+    const PROFILE_KEY = "city_radar_v4_profile";
+    const SAVED_KEY = "city_radar_v4_saved";
+    const DB_NAME = "city_radar_media_db";
+    const MSG_STORE = "messages";
+
+    let currentTab = "ideas";
+    let currentFilter = "all";
+    let selectedCity = "جرسيف";
+    let activeChatPeer = null;
+    let pendingAttachment = null;
+    let dbPromise = null;
+
+    function openMediaDB() {
+      if (dbPromise) return dbPromise;
+      dbPromise = new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(MSG_STORE)) {
+            const store = db.createObjectStore(MSG_STORE, { keyPath: "id", autoIncrement: true });
+            store.createIndex("peer", "peer", { unique: false });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      return dbPromise;
+    }
+
+    async function addChatMessage(msg) {
+      const db = await openMediaDB();
+      const me = getProfile();
+      const peer = msg.peer || msg.peer_name || "عام";
+      const payload = {
+        sender_name: msg.sender_name || me.name || "مستخدم",
+        peer_name: peer,
+        city: msg.city || "",
+        text: msg.text || "",
+        media_type: msg.media_type || msg.mediaType || null,
+        media_url: msg.media_url || null
+      };
+
+      if (msg.file) {
+        payload.media_url = await uploadMedia(msg.file);
+        payload.media_type = msg.file.type && msg.file.type.startsWith("video/") ? "video" : "image";
+      }
+
+      const { data, error } = await sb.from("messages").insert(payload).select().single();
+      if (error) throw error;
+
+      const localRecord = {
+        ...msg,
+        ...data,
+        peer,
+        mediaType: data.media_type,
+        mediaBlob: msg.mediaBlob || null,
+        time: msg.time || new Date().toLocaleTimeString("ar-MA", { hour: "2-digit", minute: "2-digit" })
+      };
+
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(MSG_STORE, "readwrite");
+        const req = tx.objectStore(MSG_STORE).put(localRecord);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function getAllChatMessages() {
+      const { data, error } = await sb
+        .from("messages")
+        .select("*")
+        .order("created_at", { ascending: true });
+      if (!error && Array.isArray(data)) {
+        return data.map(row => ({
+          ...row,
+          peer: row.peer_name,
+          mediaType: row.media_type,
+          time: row.created_at
+            ? new Date(row.created_at).toLocaleTimeString("ar-MA", { hour: "2-digit", minute: "2-digit" })
+            : ""
+        }));
+      }
+      const db = await openMediaDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(MSG_STORE, "readonly");
+        const req = tx.objectStore(MSG_STORE).getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function clearAllChatMessages() {
+      const db = await openMediaDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(MSG_STORE, "readwrite");
+        const req = tx.objectStore(MSG_STORE).clear();
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function svgAvatar(label = "م", color = "#138a5b") {
+      const ch = (label.trim()[0] || "م").toUpperCase();
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160">
+        <rect width="160" height="160" rx="80" fill="${color}"/>
+        <text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle"
+          font-family="sans-serif" font-size="68" fill="#fff">${ch}</text>
+      </svg>`;
+      return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    }
+
+    function compressImageDataUrl(file, maxW = 720, quality = 0.75) {
+      return new Promise((resolve) => {
+        if (!file) return resolve(null);
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const scale = Math.min(1, maxW / img.width);
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL("image/jpeg", quality));
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function compressImageBlob(file, maxW = 900, quality = 0.78) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const scale = Math.min(1, maxW / img.width);
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+            canvas.toBlob((blob) => resolve(blob || file), "image/jpeg", quality);
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function seedData() {
+      if (!localStorage.getItem(STORE_KEY)) {
+        localStorage.setItem(STORE_KEY, JSON.stringify([
+          {
+            id: 1, tab: "ideas", kind: "question", city: "جرسيف",
+            title: "سؤال: ما أفضل طريقة لتنظيم صيانة الآبار؟",
+            body: "تبادل خبرة بين الحرفيين والسكان",
+            online: true, author: "حرفي جرسيف",
+            replies: ["جدولة فحص دوري قبل الصيف."]
+          },
+          {
+            id: 2, tab: "ideas", kind: "idea", city: "الرباط",
+            title: "فكرة: نقطة تبادل أدوات مشتركة للحي",
+            body: "لتقليل التكلفة على الجميع",
+            online: true, author: "مواطن",
+            replies: ["فكرة عملية جداً إذا وُجد سجل استلام."]
+          },
+          {
+            id: 3, tab: "jobs", kind: "job", city: "جرسيف",
+            title: "كهرباء المباني والضخ الشمسي",
+            body: "تركيب وصيانة الأنظمة الشمسية ومضخات 380V.",
+            online: true, author: "سي محمد",
+            image: svgAvatar("ك", "#0e6f49"),
+            replies: []
+          },
+          {
+            id: 4, tab: "city", kind: "idea", city: "جرسيف",
+            title: "تنبيه: أشغال إصلاح الإنارة العمومية",
+            body: "متابعة مستجدات الأحياء والخدمات المحلية.",
+            online: false, author: "نبض المدينة",
+            replies: []
+          },
+          {
+            id: 5, tab: "market", kind: "market", city: "جرسيف",
+            title: "بانو شمسي 585W",
+            body: "حالة ممتازة، متوفر للتسليم المحلي.",
+            price: 1650, online: true, author: "أمين",
+            image: svgAvatar("S", "#138a5b"),
+            replies: []
+          },
+          {
+            id: 6, tab: "dating", kind: "dating", city: "وجدة",
+            title: "ياسين، 28 سنة",
+            body: "مهتم بالعمل الحر والأسفار.",
+            online: true, author: "ياسين",
+            image: svgAvatar("ي", "#4b38b3"),
+            replies: []
+          }
+        ]));
+      }
+      if (!localStorage.getItem(PROFILE_KEY)) {
+        localStorage.setItem(PROFILE_KEY, JSON.stringify({
+          name: "مستخدم رادار", city: "جرسيف", online: true, avatar: svgAvatar("ر", "#138a5b")
+        }));
+      }
+      if (!localStorage.getItem(SAVED_KEY)) localStorage.setItem(SAVED_KEY, "[]");
+    }
+
+    function getItems() { return JSON.parse(localStorage.getItem(STORE_KEY) || "[]"); }
+    function saveItems(items) { localStorage.setItem(STORE_KEY, JSON.stringify(items)); }
+    function getProfile() { return JSON.parse(localStorage.getItem(PROFILE_KEY)); }
+    function getSaved() { return JSON.parse(localStorage.getItem(SAVED_KEY) || "[]"); }
+    function setSaved(arr) { localStorage.setItem(SAVED_KEY, JSON.stringify(arr)); }
+
+    function populateCitySelects(filterText = "") {
+      const q = filterText.trim();
+      const cities = q ? MOROCCAN_CITIES.filter(c => c.includes(q)) : MOROCCAN_CITIES;
+      const citySelect = document.getElementById("citySelect");
+      if (citySelect) {
+        const prev = selectedCity;
+        citySelect.innerHTML = `<option value="ALL">كل المدن</option>` +
+          cities.map(c => `<option value="${c}">${c}</option>`).join("");
+        citySelect.value = cities.includes(prev) ? prev : (prev === "ALL" ? "ALL" : cities[0] || "جرسيف");
+      }
+      ["formCity", "profileCity"].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const cur = el.value || selectedCity || "جرسيف";
+        el.innerHTML = MOROCCAN_CITIES.map(c => `<option value="${c}">${c}</option>`).join("");
+        el.value = MOROCCAN_CITIES.includes(cur) ? cur : "جرسيف";
+      });
+    }
+
+    function getAllKnownPeers() {
+      const me = getProfile();
+      const map = new Map();
+      getItems().forEach(it => {
+        const name = (it.author || it.title || "").trim();
+        if (name && name !== me.name && !map.has(name)) {
+          map.set(name, { name, city: it.city || "", avatar: it.image || svgAvatar(name), online: !!it.online });
+        }
+      });
+      return Array.from(map.values());
+    }
+
+    async function updateInboxBadge() {
+      const msgs = await getAllChatMessages();
+      const peers = new Set(msgs.map(m => m.peer).filter(Boolean));
+      const badge = document.getElementById("inboxBadge");
+      badge.textContent = String(peers.size);
+      badge.classList.toggle("show", peers.size > 0);
+    }
+
+    function toggleSaved(entry) {
+      const saved = getSaved();
+      const idx = saved.findIndex(x => x.key === entry.key);
+      if (idx >= 0) saved.splice(idx, 1);
+      else saved.unshift(entry);
+      setSaved(saved);
+      renderAll();
+      renderSavedList();
+    }
+
+    function renderSavedList() {
+      const saved = getSaved();
+      const box = document.getElementById("savedList");
+      if (!saved.length) {
+        box.innerHTML = `<div style="font-size:0.85rem; color:var(--muted);">لا توجد عناصر محفوظة بعد.</div>`;
+        return;
+      }
+      box.innerHTML = saved.map(s => `
+        <div class="saved-row">
+          <div><strong>${s.title}</strong><div style="font-size:0.78rem; color:var(--muted);">${s.city || ""}</div></div>
+          <button type="button" class="btn-mini" data-unsave="${s.key}">حذف</button>
+        </div>
+      `).join("");
+      box.querySelectorAll("[data-unsave]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          setSaved(getSaved().filter(x => x.key !== btn.dataset.unsave));
+          renderSavedList();
+          renderAll();
+        });
+      });
+    }
+
+    function setPendingAttachment(att) {
+      pendingAttachment = att;
+      const chip = document.getElementById("attachChip");
+      const label = document.getElementById("attachLabel");
+      if (!att) {
+        chip.classList.remove("show");
+        document.getElementById("chatImageInput").value = "";
+        document.getElementById("chatVideoInput").value = "";
+        return;
+      }
+      label.textContent = (att.type === "video" ? "🎬 " : "🖼️ ") + att.name;
+      chip.classList.add("show");
+    }
+
+    async function openInbox() {
+      const msgs = await getAllChatMessages();
+      const byPeer = new Map();
+      msgs.forEach(m => {
+        if (m.peer) byPeer.set(m.peer, m);
+      });
+      const list = document.getElementById("inboxList");
+      const entries = Array.from(byPeer.entries()).reverse();
+      if (!entries.length) {
+        list.innerHTML = `<div style="font-size:0.88rem; color:var(--muted);">لا توجد محادثات بعد. اضغط «+ محادثة جديدة» أو «💬 مراسلة» على أي شخص.</div>`;
+      } else {
+        list.innerHTML = entries.map(([peer, last]) => {
+          const preview = last.text
+            || (last.mediaType === "video" ? "🎬 فيديو" : last.mediaType === "image" ? "🖼️ صورة" : "");
+          return `
+            <div class="inbox-item" data-open-peer="${peer}" data-open-city="${last.city || ""}">
+              <div style="min-width:0; flex:1;">
+                <strong>${peer}</strong>
+                <div class="inbox-preview">${preview}</div>
+              </div>
+              <span style="font-size:0.75rem; color:var(--muted);">${last.time || ""}</span>
+            </div>
+          `;
+        }).join("");
+        list.querySelectorAll("[data-open-peer]").forEach(el => {
+          el.addEventListener("click", () => {
+            closeModal("inboxModal");
+            openChat(el.dataset.openPeer, el.dataset.openCity);
+          });
+        });
+      }
+      openModal("inboxModal");
+    }
+
+    async function openChat(peerName, peerCity = "") {
+      activeChatPeer = { name: peerName, city: peerCity };
+      setPendingAttachment(null);
+      document.getElementById("chatTitle").textContent = `مراسلة: ${peerName}`;
+      await renderChatLog();
+      openModal("chatModal");
+    }
+
+    async function renderChatLog() {
+      if (!activeChatPeer) return;
+      const me = getProfile();
+      const all = await getAllChatMessages();
+      const msgs = all.filter(m => m.peer === activeChatPeer.name);
+      const log = document.getElementById("chatLog");
+      if (!msgs.length) {
+        log.innerHTML = `<div style="font-size:0.85rem; color:var(--muted);">ابدأ المحادثة مع ${activeChatPeer.name} (يمكنك إرسال نص، صورة، أو فيديو).</div>`;
+        return;
+      }
+      log.innerHTML = "";
+      msgs.forEach(m => {
+        const bubble = document.createElement("div");
+        const isMe = m.sender_name === me.name;
+        bubble.className = "chat-bubble" + (isMe ? " me" : "");
+        if (m.media_url) {
+          if (m.media_type === "video") {
+            const vid = document.createElement("video");
+            vid.className = "chat-media-vid";
+            vid.src = m.media_url;
+            vid.controls = true;
+            bubble.appendChild(vid);
+          } else {
+            const img = document.createElement("img");
+            img.className = "chat-media-img";
+            img.src = m.media_url;
+            img.addEventListener("click", () => {
+              document.getElementById("viewerImg").src = m.media_url;
+              document.getElementById("imgViewer").classList.add("open");
+            });
+            bubble.appendChild(img);
+          }
+        }
+        if (m.text) {
+          const p = document.createElement("div");
+          p.textContent = m.text;
+          bubble.appendChild(p);
+        }
+        const meta = document.createElement("div");
+        meta.className = "chat-meta";
+        meta.innerHTML = `<span>${m.sender_name || ""}</span><span>${m.time || ""}</span>`;
+        bubble.appendChild(meta);
+        log.appendChild(bubble);
+      });
+      log.scrollTop = log.scrollHeight;
+    }
+
+    function renderAll() {
+      const filtersBox = document.getElementById("subFilters");
+      const filterDefs = {
+        ideas: [["all", "الكل"], ["question", "أسئلة"], ["idea", "أفكار"]],
+        jobs: [["all", "الكل"], ["job", "مهن وخدمات"]],
+        city: [["all", "الكل"]],
+        market: [["all", "الكل"]],
+        dating: [["all", "الكل"]]
+      };
+      const chips = filterDefs[currentTab] || [["all", "الكل"]];
+      filtersBox.innerHTML = chips.map(([k, lbl]) =>
+        `<button type="button" class="filter-chip ${currentFilter === k ? "active" : ""}" data-filter="${k}">${lbl}</button>`
+      ).join("");
+      filtersBox.querySelectorAll("[data-filter]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          currentFilter = btn.dataset.filter;
+          renderAll();
+        });
+      });
+
+      const savedKeys = new Set(getSaved().map(x => x.key));
+      const items = getItems();
+      const filtered = items.filter(it => {
+        if (currentTab !== "city" && it.tab !== currentTab) return false;
+        if (currentFilter !== "all" && it.kind !== currentFilter) return false;
+        if (selectedCity !== "ALL" && it.city !== selectedCity) return false;
+        return true;
+      });
+
+      document.getElementById("feedList").innerHTML = filtered.map(it => {
+        const key = "item_" + it.id;
+        const isSaved = savedKeys.has(key);
+        const peer = it.author || it.title;
+        return `
+        <article class="card">
+          <div class="card-top">
+            <span class="city-badge">${it.city}</span>
+            <span class="${it.online ? "online-pill" : "offline-pill"}">${it.online ? "متصل الآن" : "غير متصل"}</span>
+          </div>
+          ${it.tab === "dating" ? `
+            <div class="person-row">
+              <img class="avatar" src="${it.image || svgAvatar(it.title, "#4b38b3")}" alt="${it.title}" />
+              <div>
+                <h3 class="card-title" style="margin:0;">${it.title}</h3>
+                <div style="font-size:0.85rem; color:var(--muted);">${it.author || ""}</div>
+              </div>
+            </div>
+          ` : `
+            <h3 class="card-title">${it.title}</h3>
+            ${it.image ? `<img class="media-img" src="${it.image}" alt="${it.title}" />` : ""}
+          `}
+          ${it.price ? `<div class="price-tag" style="margin-bottom:6px;">${it.price} درهم</div>` : ""}
+          <p class="card-body">${it.body || ""}</p>
+          <div class="card-actions">
+            <button type="button" class="btn-mini chat" data-chat-peer="${peer}" data-chat-city="${it.city}">💬 مراسلة</button>
+            <button type="button" class="btn-mini ${isSaved ? "saved" : ""}" data-save-key="${key}" data-save-title="${it.title}" data-save-city="${it.city}">${isSaved ? "★ محفوظ" : "☆ حفظ"}</button>
+          </div>
+          <div class="reply-box">
+            ${(it.replies || []).map(r => `<div class="reply-item">${r}</div>`).join("")}
+            <form class="reply-form" data-id="${it.id}">
+              <input placeholder="إضافة جواب..." required />
+              <button class="reply-send" type="submit">↩</button>
+            </form>
+          </div>
+        </article>
+      `;
+      }).join("") || `<div class="card"><p class="card-body" style="margin:0;">لا توجد عناصر في هذا القسم حالياً.</p></div>`;
+
+      document.querySelectorAll("[data-chat-peer]").forEach(btn => {
+        btn.addEventListener("click", () => openChat(btn.dataset.chatPeer, btn.dataset.chatCity));
+      });
+      document.querySelectorAll("[data-save-key]").forEach(btn => {
+        btn.addEventListener("click", () => toggleSaved({
+          key: btn.dataset.saveKey, title: btn.dataset.saveTitle, city: btn.dataset.saveCity
+        }));
+      });
+      document.querySelectorAll(".reply-form").forEach(form => {
+        form.addEventListener("submit", (e) => {
+          e.preventDefault();
+          const input = form.querySelector("input");
+          const text = input.value.trim();
+          if (!text) return;
+          const all = getItems();
+          const target = all.find(x => String(x.id) === form.dataset.id);
+          if (target) {
+            target.replies = target.replies || [];
+            target.replies.push(text);
+            saveItems(all);
+            renderAll();
+          }
+        });
+      });
+    }
+
+    function openModal(id) { document.getElementById(id).classList.add("open"); }
+    function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+    document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", () => closeModal(b.dataset.close)));
+    document.getElementById("imgViewer").addEventListener("click", () => document.getElementById("imgViewer").classList.remove("open"));
+
+    document.querySelectorAll(".bottom-nav button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".bottom-nav button").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentTab = btn.dataset.tab;
+        currentFilter = "all";
+        renderAll();
+      });
+    });
+
+    document.getElementById("citySelect").addEventListener("change", (e) => {
+      selectedCity = e.target.value;
+      document.getElementById("activeCityLabel").textContent =
+        "المدينة: " + (selectedCity === "ALL" ? "كل المدن" : selectedCity);
+      renderAll();
+    });
+
+    document.getElementById("citySearch").addEventListener("input", (e) => {
+      populateCitySelects(e.target.value);
+      renderAll();
+    });
+
+    const kindEl = document.getElementById("formKind");
+    kindEl.addEventListener("change", () => {
+      document.getElementById("formPrice").style.display = kindEl.value === "market" ? "block" : "none";
+      document.getElementById("formAge").style.display = kindEl.value === "dating" ? "block" : "none";
+    });
+
+    document.getElementById("openCreateBtn").addEventListener("click", () => {
+      const map = { ideas: "question", jobs: "job", city: "idea", market: "market", dating: "dating" };
+      kindEl.value = map[currentTab] || "question";
+      kindEl.dispatchEvent(new Event("change"));
+      openModal("createModal");
+    });
+
+    document.getElementById("createForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const me = getProfile();
+      const kind = kindEl.value;
+      const tabMap = { question: "ideas", idea: "ideas", job: "jobs", market: "market", dating: "dating" };
+      const fileImg = await compressImageDataUrl(document.getElementById("formImageFile").files[0]);
+      const urlImg = document.getElementById("formImageUrl").value.trim();
+      const titleInput = document.getElementById("formTitle").value.trim();
+      const age = document.getElementById("formAge").value;
+      const title = kind === "question" ? "سؤال: " + titleInput
+        : kind === "idea" ? "فكرة: " + titleInput
+        : kind === "dating" && age ? `${titleInput}، ${age} سنة` : titleInput;
+
+      const items = getItems();
+      items.unshift({
+        id: Date.now(),
+        tab: tabMap[kind],
+        kind,
+        city: document.getElementById("formCity").value,
+        title,
+        body: document.getElementById("formBody").value.trim(),
+        price: kind === "market" ? Number(document.getElementById("formPrice").value || 0) : 0,
+        online: !!me.online,
+        author: me.name,
+        image: fileImg || urlImg || (kind === "dating" ? svgAvatar(titleInput, "#4b38b3") : ""),
+        replies: []
+      });
+      saveItems(items);
+      e.target.reset();
+      closeModal("createModal");
+      renderAll();
+    });
+
+    document.getElementById("openProfileBtn").addEventListener("click", () => {
+      const me = getProfile();
+      document.getElementById("profileName").value = me.name;
+      document.getElementById("profileCity").value = me.city;
+      document.getElementById("profileOnline").checked = !!me.online;
+      document.getElementById("profileAvatarPreview").src = me.avatar || svgAvatar(me.name);
+      renderSavedList();
+      openModal("profileModal");
+    });
+
+    document.getElementById("profileForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const prev = getProfile();
+      const fileAv = await compressImageDataUrl(document.getElementById("profileAvatarFile").files[0], 320, 0.75);
+      const name = document.getElementById("profileName").value.trim() || "مستخدم رادار";
+      localStorage.setItem(PROFILE_KEY, JSON.stringify({
+        name,
+        city: document.getElementById("profileCity").value,
+        online: document.getElementById("profileOnline").checked,
+        avatar: fileAv || prev.avatar || svgAvatar(name)
+      }));
+      closeModal("profileModal");
+      renderAll();
+    });
+
+    document.getElementById("resetDataBtn").addEventListener("click", async () => {
+      [STORE_KEY, PROFILE_KEY, SAVED_KEY].forEach(k => localStorage.removeItem(k));
+      await clearAllChatMessages();
+      seedData();
+      await updateInboxBadge();
+      closeModal("profileModal");
+      renderAll();
+    });
+
+    document.getElementById("openInboxBtn").addEventListener("click", openInbox);
+    document.getElementById("backToInboxBtn").addEventListener("click", () => {
+      closeModal("chatModal");
+      openInbox();
+    });
+    document.getElementById("inboxNewChatBtn").addEventListener("click", () => {
+      const peers = getAllKnownPeers();
+      const choice = prompt("اكتب اسم الشخص اللي بغيتي تراسلو:\n" + peers.map(p => "- " + p.name).join("\n"));
+      if (choice && choice.trim()) {
+        const found = peers.find(p => p.name === choice.trim());
+        closeModal("inboxModal");
+        openChat(choice.trim(), found ? found.city : selectedCity);
+      }
+    });
+
+    document.getElementById("openOnlineBtn").addEventListener("click", () => {
+      const me = getProfile();
+      const savedKeys = new Set(getSaved().map(x => x.key));
+      const users = [
+        { key: "user_me", name: `${me.name} (أنت)`, rawName: me.name, city: me.city, avatar: me.avatar, online: me.online, isMe: true },
+        ...getItems().filter(x => x.online).map(x => ({
+          key: "user_" + (x.author || x.title),
+          name: x.author || x.title,
+          rawName: x.author || x.title,
+          city: x.city,
+          avatar: x.image || svgAvatar(x.title),
+          online: true,
+          isMe: false
+        }))
+      ].filter(u => u.online);
+
+      document.getElementById("onlineModalList").innerHTML = users.map(u => {
+        const isSaved = savedKeys.has(u.key);
+        return `
+        <div class="online-item">
+          <img class="avatar" src="${u.avatar || svgAvatar(u.name)}" alt="${u.name}" />
+          <div style="flex:1; min-width:120px;">
+            <strong>${u.name}</strong>
+            <div style="font-size:0.82rem; color:var(--muted);">${u.city}</div>
+          </div>
+          <span class="online-pill">متصل الآن</span>
+          ${u.isMe ? "" : `
+            <div class="card-actions" style="margin:0;">
+              <button type="button" class="btn-mini chat" data-peer-chat="${u.rawName}" data-peer-city="${u.city}">💬 مراسلة</button>
+              <button type="button" class="btn-mini ${isSaved ? "saved" : ""}" data-peer-save="${u.key}" data-peer-title="${u.rawName}" data-peer-city="${u.city}">${isSaved ? "★ محفوظ" : "☆ حفظ"}</button>
+            </div>
+          `}
+        </div>
+      `;
+      }).join("");
+
+      document.querySelectorAll("[data-peer-chat]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          closeModal("onlineModal");
+          openChat(btn.dataset.peerChat, btn.dataset.peerCity);
+        });
+      });
+      document.querySelectorAll("[data-peer-save]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          toggleSaved({ key: btn.dataset.peerSave, title: btn.dataset.peerTitle, city: btn.dataset.peerCity });
+          document.getElementById("openOnlineBtn").click();
+        });
+      });
+      openModal("onlineModal");
+    });
+
+    document.getElementById("chatImageInput").addEventListener("change", async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      const blob = await compressImageBlob(f);
+      setPendingAttachment({ type: "image", blob, name: f.name });
+    });
+
+    document.getElementById("chatVideoInput").addEventListener("change", (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      setPendingAttachment({ type: "video", blob: f, name: f.name });
+    });
+
+    document.getElementById("clearAttachBtn").addEventListener("click", () => setPendingAttachment(null));
+
+    document.getElementById("chatForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!activeChatPeer) return;
+      const input = document.getElementById("chatInput");
+      const text = input.value.trim();
+      if (!text && !pendingAttachment) return;
+
+      const me = getProfile();
+      const file = pendingAttachment
+        ? new File([pendingAttachment.blob], pendingAttachment.name, {
+            type: pendingAttachment.blob.type || (pendingAttachment.type === "video" ? "video/mp4" : "image/jpeg")
+          })
+        : null;
+
+      await addChatMessage({
+        sender_name: me.name,
+        peer: activeChatPeer.name,
+        city: activeChatPeer.city || "",
+        text,
+        file,
+        mediaBlob: pendingAttachment ? pendingAttachment.blob : null,
+        time: new Date().toLocaleTimeString("ar-MA", { hour: "2-digit", minute: "2-digit" })
+      });
+
+      input.value = "";
+      setPendingAttachment(null);
+      await renderChatLog();
+      await updateInboxBadge();
+    });
+
+    subscribeMessages(async () => {
+      await updateInboxBadge();
+      if (activeChatPeer && document.getElementById("chatModal").classList.contains("open")) {
+        await renderChatLog();
+      }
+    });
+
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
+    }
+
+    seedData();
+    populateCitySelects();
+    renderAll();
+    updateInboxBadge();
+  </script>
+</body>
+</html>
