@@ -385,7 +385,7 @@
     <div class="msg-menu">
       <strong id="msgMenuTitle" style="font-size:0.95rem;">خيارات الرسالة</strong>
       <button type="button" id="editMsgBtn">✏️ تعديل الرسالة</button>
-      <button type="button" class="danger" id="deleteMsgBtn">🗑️ حذف</button>
+      <button type="button" class="danger" id="deleteMsgBtn">🗑️ حذف لدى الجميع</button>
       <button type="button" id="cancelMsgMenuBtn">إلغاء</button>
     </div>
   </div>
@@ -419,6 +419,13 @@
         return trimmed;
       }
       return "";
+    }
+
+    function extractStoragePath(mediaUrl = "") {
+      const marker = "/storage/v1/object/public/chat-media/";
+      const idx = String(mediaUrl).indexOf(marker);
+      if (idx === -1) return "";
+      return decodeURIComponent(String(mediaUrl).slice(idx + marker.length).split("?")[0]);
     }
 
     const SUPABASE_URL = "https://hjyeqewiorbuaxqxyxkb.supabase.co";
@@ -848,24 +855,44 @@
       const msg = selectedMessageForMenu;
       closeMessageMenu();
       if (!msg) return;
-      if (!confirm("هل تريد حذف هذه الرسالة؟")) return;
+      if (!confirm("هل تريد حذف هذه الرسالة لدى الجميع؟")) return;
 
-      if (msg.id && msg.synced !== false) {
-        const { error } = await sb.from("messages").delete().eq("id", msg.id);
-        if (error) {
-          alert("تعذر حذف الرسالة: " + error.message);
+      if (msg.synced !== false) {
+        if (!msg.id) {
+          alert("تعذر تحديد الرسالة في قاعدة البيانات للحذف لدى الجميع.");
           return;
         }
+
+        const { error } = await sb.from("messages").delete().eq("id", msg.id);
+        if (error) {
+          alert("تعذر الحذف لدى الجميع: " + error.message);
+          return;
+        }
+
+        const filePath = extractStoragePath(msg.media_url);
+        if (filePath) {
+          await sb.storage.from("chat-media").remove([filePath]).catch(() => {});
+        }
       }
-      if (msg.id) {
-        const db = await openMediaDB();
-        await new Promise((resolve, reject) => {
-          const tx = db.transaction(MSG_STORE, "readwrite");
-          const req = tx.objectStore(MSG_STORE).delete(msg.id);
-          req.onsuccess = () => resolve();
-          req.onerror = () => reject(req.error);
-        });
-      }
+
+      const db = await openMediaDB();
+      const localRows = await getLocalChatMessages();
+      const tx = db.transaction(MSG_STORE, "readwrite");
+      const store = tx.objectStore(MSG_STORE);
+
+      if (msg.id) store.delete(msg.id);
+      localRows
+        .filter(r =>
+          (msg.id && r.id === msg.id) ||
+          (r.time === msg.time && r.text === msg.text && r.sender_name === msg.sender_name)
+        )
+        .forEach(r => store.delete(r.id));
+
+      await new Promise((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+
       await renderChatLog();
       await updateInboxBadge();
     });
