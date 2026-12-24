@@ -3,16 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0b7a5b" />
   <title>رادار المدينة — City Radar</title>
   <link rel="manifest" href="./manifest.json" />
-  <meta name="theme-color" content="#0b7a5b" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
   <style>
     :root {
       --bg: #f3f5f4;
       --card: #ffffff;
+      --card-2: #eef2f0;
       --ink: #13201b;
       --muted: #5e6d66;
       --green: #0b7a5b;
@@ -22,446 +21,387 @@
       --rose: #9b1c4a;
       --rose-soft: #fdebf2;
       --blue: #1d4ed8;
-      --blue-soft: #eaf1ff;
-      --purple: #6d28d9;
-      --purple-soft: #f3e8ff;
-      --line: #dde5e1;
+      --border: #dce4e0;
     }
-    body.dark {
-      --bg: #0e1412;
-      --card: #17211d;
-      --ink: #ecf3ef;
-      --muted: #9fb0a8;
-      --green: #149a74;
-      --green-soft: #122d25;
-      --amber: #f5b942;
-      --amber-soft: #2e2412;
-      --rose: #f472b6;
-      --rose-soft: #2e1522;
-      --blue: #60a5fa;
-      --blue-soft: #14223a;
-      --purple: #c084fc;
-      --purple-soft: #261838;
-      --line: #283630;
-    }
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--ink); display: flex; justify-content: center; min-height: 100vh; }
-    .phone {
-      width: 100%; max-width: 460px; background: var(--bg); min-height: 100vh;
-      display: flex; flex-direction: column; border-inline: 1px solid var(--line);
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      padding-bottom: 84px;
     }
     header {
-      background: var(--green); color: #fff; padding: 12px 14px; position: sticky; top: 0; z-index: 20;
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
     }
-    .h-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
-    .brand { font-weight: 800; font-size: 16px; white-space: nowrap; }
-    .sub { font-size: 11px; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .h-actions { display: flex; align-items: center; gap: 6px; }
-    .icon-btn {
-      background: rgba(255,255,255,.16); color: #fff; border: 1px solid rgba(255,255,255,.28);
-      border-radius: 10px; padding: 6px 9px; font-size: 12px; cursor: pointer; position: relative; font-weight: 700;
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.05rem; }
+    .radar-dot {
+      width: 11px; height: 11px; border-radius: 50%; background: var(--green);
+      box-shadow: 0 0 0 5px var(--green-soft);
     }
-    .badge {
-      position: absolute; top: -5px; inset-inline-end: -5px; background: #ef4444; color: #fff;
-      font-size: 10px; min-width: 16px; height: 16px; border-radius: 999px; display: flex; align-items: center; justify-content: center; padding: 0 4px;
+    .city-filter {
+      background: var(--card-2); color: var(--ink); border: 1px solid var(--border);
+      border-radius: 10px; padding: 7px 10px; font-size: 0.9rem; max-width: 185px;
     }
-    select, button, input, textarea {
-      font-family: inherit; border-radius: 10px; border: 1px solid var(--line); font-size: 13.5px; color: var(--ink); background: var(--card);
-    }
-    main { flex: 1; padding: 12px 12px 86px; display: flex; flex-direction: column; gap: 10px; }
-    .toolbar { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
-    .banner {
-      background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px;
-      font-size: 12.5px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; gap: 8px;
-    }
-    .pill-row { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
-    .pill {
-      border: 1px solid var(--line); background: var(--card); color: var(--ink); padding: 6px 11px;
-      border-radius: 999px; font-size: 12px; cursor: pointer; white-space: nowrap;
-    }
-    .pill.active { background: var(--green); color: #fff; border-color: var(--green); }
+    main { max-width: 960px; margin: 0 auto; padding: 14px; }
+    section.tab-panel { display: none; }
+    section.tab-panel.active { display: block; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
     .card {
-      background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px;
-      display: flex; flex-direction: column; gap: 8px;
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      overflow: hidden; display: flex; flex-direction: column;
     }
-    .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .title { font-weight: 700; font-size: 14.5px; }
-    .meta { font-size: 12px; color: var(--muted); }
-    .tag { font-size: 11px; padding: 3px 8px; border-radius: 999px; font-weight: 700; }
-    .t-market { background: var(--amber-soft); color: var(--amber); }
-    .t-match { background: var(--rose-soft); color: var(--rose); }
-    .t-city { background: var(--blue-soft); color: var(--blue); }
-    .t-jobs { background: var(--green-soft); color: var(--green); }
-    .t-ideas { background: var(--purple-soft); color: var(--purple); }
-    .btn { background: var(--green); color: #fff; border: none; padding: 8px 12px; cursor: pointer; font-weight: 700; }
-    .btn.secondary { background: var(--green-soft); color: var(--green); }
-    .btn.rose { background: var(--rose); color: #fff; }
-    .btn.small { padding: 5px 9px; font-size: 12px; }
-    .panel { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
-    .msgs { display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow-y: auto; }
-    .msg { padding: 8px 11px; border-radius: 12px; font-size: 13px; max-width: 84%; }
-    .msg.me { background: var(--green-soft); align-self: flex-start; }
-    .msg.them { background: var(--bg); border: 1px solid var(--line); align-self: flex-end; }
-    .reply-box { background: var(--bg); border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
-    .reply-item { font-size: 12px; padding: 6px 8px; background: var(--card); border-radius: 8px; border: 1px solid var(--line); }
-    .lock-note { font-size: 12px; color: var(--rose); background: var(--rose-soft); padding: 9px 11px; border-radius: 10px; }
-    nav {
-      position: fixed; bottom: 0; width: 100%; max-width: 460px; background: var(--card);
-      border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(5, 1fr); z-index: 20;
+    .card-media { width: 100%; height: 180px; object-fit: cover; background: var(--card-2); }
+    .card-body { padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .price { color: var(--green); font-weight: 800; font-size: 1rem; }
+    .muted { color: var(--muted); font-size: 0.85rem; }
+    .badge-online {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: var(--green-soft); color: var(--green);
+      padding: 3px 8px; border-radius: 999px; font-size: 0.78rem; font-weight: 600;
     }
-    nav button {
-      border: none; background: transparent; border-radius: 0; padding: 8px 2px;
-      display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10.5px; color: var(--muted); cursor: pointer;
+    .badge-online::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+    .badge-offline {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: var(--card-2); color: var(--muted);
+      padding: 3px 8px; border-radius: 999px; font-size: 0.78rem;
     }
-    nav button.active { color: var(--green); font-weight: 800; background: var(--green-soft); }
-    .switch-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; font-size: 13.5px; }
+    .avatar { width: 54px; height: 54px; border-radius: 50%; object-fit: cover; border: 2px solid var(--green); flex-shrink: 0; }
+    .form-box {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 14px; margin-bottom: 14px; display: grid; gap: 10px;
+    }
+    input, select, textarea, button {
+      font-family: inherit; font-size: 0.92rem; border-radius: 10px; border: 1px solid var(--border);
+    }
+    input, select, textarea { background: var(--card-2); color: var(--ink); padding: 9px 11px; width: 100%; }
+    button { background: var(--green); color: #ffffff; font-weight: 700; padding: 10px 14px; cursor: pointer; border: none; }
+    button.danger { background: var(--rose); color: #fff; }
+    .notice {
+      background: var(--amber-soft); border: 1px solid #f0d7a7;
+      color: var(--amber); padding: 10px 12px; border-radius: 12px; font-size: 0.85rem; margin-bottom: 12px;
+    }
+    nav.bottom-nav {
+      position: fixed; bottom: 0; inset-inline: 0; z-index: 30;
+      background: rgba(255, 255, 255, 0.98); border-top: 1px solid var(--border);
+      display: grid; grid-template-columns: repeat(5, 1fr); padding: 6px 4px;
+    }
+    nav.bottom-nav button {
+      background: transparent; color: var(--muted); padding: 7px 4px; font-size: 0.76rem;
+      display: flex; flex-direction: column; align-items: center; gap: 2px; border-radius: 8px;
+    }
+    nav.bottom-nav button.active { color: var(--green); background: var(--green-soft); }
   </style>
 </head>
 <body>
-<div class="phone">
   <header>
-    <div class="h-left">
-      <button class="icon-btn" id="backBtn" style="display:none;" aria-label="Back">↩</button>
-      <div style="min-width:0;">
-        <div class="brand" id="brandTitle">رادار المدينة</div>
-        <div class="sub" id="subTitle">أقسام معزولة • خصوصية محمية</div>
-      </div>
-    </div>
-    <div class="h-actions">
-      <button class="icon-btn" id="chatsBtn">💬 <span class="badge" id="unreadBadge">2</span></button>
-      <button class="icon-btn" id="settingsBtn">⚙️</button>
-    </div>
+    <div class="brand"><span class="radar-dot"></span> رادار المدينة</div>
+    <select id="globalCityFilter" class="city-filter" aria-label="تصفية حسب المدينة"></select>
   </header>
 
   <main>
-    <div class="toolbar" id="cityToolbar">
-      <input id="citySearch" placeholder="ابحث عن مدينة..." />
-      <select id="citySelect">
-        <option value="جرسيف">جرسيف</option>
-        <option value="وجدة">وجدة</option>
-        <option value="تازة">تازة</option>
-        <option value="الرباط">الرباط</option>
-        <option value="الدار البيضاء">الدار البيضاء</option>
-      </select>
+    <div class="notice">
+      ملاحظة: التخزين وحالة <strong>متصل الآن</strong> في هذه النسخة محليان على الجهاز (localStorage). لمشاركة الصور والحالة الحية بين هواتف مختلفة، اربط التطبيق بقاعدة بيانات فورية (Supabase أو Firebase).
     </div>
 
-    <div class="banner" id="topBanner">
-      <span id="cityBanner">المدينة: جرسيف</span>
-      <button class="btn secondary small" id="openComposer">+ نشر</button>
-    </div>
+    <section id="tab-home" class="tab-panel active">
+      <h3>نبض المدينة</h3>
+      <div id="homeFeed" class="grid"></div>
+    </section>
 
-    <div id="viewArea"></div>
+    <section id="tab-market" class="tab-panel">
+      <h3>مكان البيع والشراء</h3>
+      <form id="productForm" class="form-box">
+        <strong>إضافة منتوج جديد</strong>
+        <input id="prodTitle" placeholder="اسم المنتوج (مثال: بانو شمسي 585W)" required />
+        <div class="row">
+          <input id="prodPrice" type="number" min="0" placeholder="الثمن (درهم)" required style="flex:1" />
+          <select id="prodCity" style="flex:1"></select>
+        </div>
+        <input id="prodSeller" placeholder="اسم البائع" required />
+        <input id="prodImageUrl" placeholder="رابط صورة المنتوج (اختياري)" />
+        <label class="muted">أو اختر صورة من الهاتف (تُضغط تلقائياً):
+          <input id="prodImageFile" type="file" accept="image/*" />
+        </label>
+        <button type="submit">نشر المنتوج</button>
+      </form>
+      <div id="marketList" class="grid"></div>
+    </section>
+
+    <section id="tab-dating" class="tab-panel">
+      <h3>قسم التعارف</h3>
+      <form id="datingForm" class="form-box">
+        <strong>إضافة ملف تعارف (صورة شخصية أو رمزية)</strong>
+        <input id="dateName" placeholder="الاسم" required />
+        <div class="row">
+          <input id="dateAge" type="number" min="18" max="99" placeholder="العمر" required style="flex:1" />
+          <select id="dateCity" style="flex:1"></select>
+        </div>
+        <textarea id="dateBio" rows="2" placeholder="نبذة قصيرة..."></textarea>
+        <label class="muted">صورة شخصية:
+          <input id="dateAvatarFile" type="file" accept="image/*" />
+        </label>
+        <button type="submit">حفظ الملف</button>
+      </form>
+      <div id="datingList" class="grid"></div>
+    </section>
+
+    <section id="tab-online" class="tab-panel">
+      <h3>الأشخاص المتصلون الآن (en ligne)</h3>
+      <div id="onlineList" class="grid"></div>
+    </section>
+
+    <section id="tab-profile" class="tab-panel">
+      <h3>حسابي</h3>
+      <form id="profileForm" class="form-box">
+        <div class="row">
+          <img id="myAvatarPreview" class="avatar" alt="صورتي" />
+          <div style="flex:1"><input id="myName" placeholder="اسمك" required /></div>
+        </div>
+        <select id="myCity"></select>
+        <label class="row" style="justify-content:flex-start; gap:8px;">
+          <input id="myOnline" type="checkbox" style="width:auto" checked />
+          <span>إظهار حالتي كـ متصل الآن (en ligne)</span>
+        </label>
+        <label class="muted">تغيير الصورة الشخصية:
+          <input id="myAvatarFile" type="file" accept="image/*" />
+        </label>
+        <div class="row">
+          <button type="submit" style="flex:1">حفظ الحساب</button>
+          <button type="button" class="danger" id="resetDemoBtn">إعادة ضبط البيانات</button>
+        </div>
+      </form>
+    </section>
   </main>
 
-  <nav id="bottomNav">
-    <button class="active" data-tab="match"><span>💍</span><span id="lblMatch">تعارف/زواج</span></button>
-    <button data-tab="market"><span>🛒</span><span id="lblMarket">البيع والشراء</span></button>
-    <button data-tab="city"><span>🏙️</span><span id="lblCity">المدينة</span></button>
-    <button data-tab="jobs"><span>🛠️</span><span id="lblJobs">المهن</span></button>
-    <button data-tab="ideas"><span>💡</span><span id="lblIdeas">أفكار وأسئلة</span></button>
+  <nav class="bottom-nav">
+    <button data-tab="home" class="active">الرئيسية</button>
+    <button data-tab="market">البيع والشراء</button>
+    <button data-tab="dating">التعارف</button>
+    <button data-tab="online">المتصلون</button>
+    <button data-tab="profile">حسابي</button>
   </nav>
-</div>
 
-<script>
-  const I18N = {
-    ar: {
-      dir: 'rtl', brand: 'رادار المدينة', sub: '5 أقسام معزولة • خصوصية محمية',
-      match: 'تعارف/زواج', market: 'البيع والشراء', city: 'المدينة', jobs: 'المهن', ideas: 'أفكار وأسئلة',
-      searchCity: 'ابحث عن مدينة...', cityLabel: 'المدينة:', postBtn: '+ نشر', back: 'رجوع',
-      chatsTitle: 'المحادثات المفرزة', settingsTitle: 'الإعدادات والخصوصية', composerTitle: 'نشر جديد',
-      all: 'الكل', publish: 'نشر الآن', cancel: 'إلغاء', chat: 'تواصل', answer: 'إضافة جواب',
-      darkMode: 'الوضع الليلي', langLabel: 'اللغة', saveNote: 'يتم الحفظ تلقائياً في المتصفح (localStorage).',
-      privacyMatch: 'باب معزول: لا يظهر هنا نشاطك التجاري، ولا يُفتح الشات إلا بعد قبول الطلب.',
-      acceptReq: 'إرسال طلب تواصل (قبول)', openChat: 'فتح الشات الخاص', blockedMsg: 'تم حجب الروابط أو الأرقام الطويلة في الرسائل الأولى.'
-    },
-    fr: {
-      dir: 'ltr', brand: 'Radar de la Ville', sub: '5 espaces isolés • confidentialité',
-      match: 'Mariage/Lien', market: 'Achat/Vente', city: 'Ville', jobs: 'Métiers', ideas: 'Idées & Q/R',
-      searchCity: 'Rechercher une ville...', cityLabel: 'Ville :', postBtn: '+ Publier', back: 'Retour',
-      chatsTitle: 'Discussions filtrées', settingsTitle: 'Paramètres & Confidentialité', composerTitle: 'Nouvelle publication',
-      all: 'Tout', publish: 'Publier', cancel: 'Annuler', chat: 'Contacter', answer: 'Répondre',
-      darkMode: 'Mode sombre', langLabel: 'Langue', saveNote: 'Enregistrement local automatique (localStorage).',
-      privacyMatch: 'Espace isolé : votre activité commerciale est masquée ; chat après acceptation.',
-      acceptReq: 'Demander contact (accepter)', openChat: 'Ouvrir le chat', blockedMsg: 'Liens ou longs numéros bloqués au début.'
-    },
-    en: {
-      dir: 'ltr', brand: 'City Radar', sub: '5 isolated spaces • privacy first',
-      match: 'Match/Marriage', market: 'Buy & Sell', city: 'City', jobs: 'Trades', ideas: 'Ideas & Q&A',
-      searchCity: 'Search city...', cityLabel: 'City:', postBtn: '+ Post', back: 'Back',
-      chatsTitle: 'Filtered Chats', settingsTitle: 'Settings & Privacy', composerTitle: 'New Post',
-      all: 'All', publish: 'Publish', cancel: 'Cancel', chat: 'Message', answer: 'Reply',
-      darkMode: 'Dark Mode', langLabel: 'Language', saveNote: 'Saved locally in browser (localStorage).',
-      privacyMatch: 'Isolated space: market activity hidden; chat opens after request approval.',
-      acceptReq: 'Send request (accept)', openChat: 'Open Chat', blockedMsg: 'Links or long numbers blocked in early messages.'
+  <script>
+    const MOROCCAN_CITIES = [
+      "الدار البيضاء", "الرباط", "سلا", "تمارة", "القنيطرة", "فاس", "مكناس", "مراكش",
+      "طنجة", "تطوان", "المضيق", "الفنيدق", "أكادير", "إنزكان", "آيت ملول", "تزنيت",
+      "وجدة", "جرسيف", "توريرت", "تازة", "الناظور", "الدريوش", "الحسيمة", "بركان",
+      "بني ملال", "خريبكة", "خنيفرة", "أزيلال", "الفقيه بن صالح", "آسفي", "الجديدة",
+      "سطات", "برشيد", "المحمدية", "الرشيدية", "ورزازات", "زاكورة", "ميدلت", "كلميم",
+      "طانطان", "سيدي إفني", "العيون", "السمارة", "بوجدور", "الداخلة", "العرائش",
+      "القصر الكبير", "شفشاون", "سيدي قاسم", "سيدي سليمان", "تارودانت"
+    ];
+
+    const KEYS = {
+      products: "radar_products_v2",
+      dating: "radar_dating_v2",
+      profile: "radar_profile_v2"
+    };
+
+    function makeAvatar(name = "م", bg = "#0b7a5b") {
+      const letter = (name.trim()[0] || "م").toUpperCase();
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160">
+        <rect width="160" height="160" rx="80" fill="${bg}"/>
+        <text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle"
+          font-family="sans-serif" font-size="68" fill="#ffffff">${letter}</text>
+      </svg>`;
+      return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
     }
-  };
 
-  const TRADES = ['الكل', 'كهرباء المباني', 'الضخ الشمسي', 'السباكة والتبريد', 'البناء والمقاولات', 'الميكانيك', 'النجارة والحدادة', 'البرمجة والتصميم', 'الطب والتعليم', 'النقل واللوجستيك', 'الفلاحة'];
-
-  const DEFAULT_STATE = {
-    lang: 'ar',
-    dark: false,
-    city: 'جرسيف',
-    tab: 'match',
-    screen: 'feed',
-    chatFilter: 'all',
-    tradeFilter: 'الكل',
-    ideaFilter: 'all',
-    activeChatId: null,
-    enabled: { match: true, market: true, city: true, jobs: true, ideas: true },
-    chats: [
-      { id: 1, section: 'market', peer: 'معدات_الشرق', city: 'جرسيف', deal: 'بطاقة صفقة: 3200 • تسليم وسط المدينة', unread: 1, msgs: [{ from: 'them', text: 'الجهاز متوفر وحالته جيدة.' }] },
-      { id: 2, section: 'match', peer: 'ملف_معزول_28', city: 'جرسيف', deal: 'طلب مقبول • بدون كشف الرقم', unread: 1, msgs: [{ from: 'them', text: 'أهلاً، نبحث عن تواصل واضح وجاد.' }] },
-      { id: 3, section: 'jobs', peer: 'ورشة_الأمل', city: 'وجدة', deal: 'استشارة مهنية', unread: 0, msgs: [{ from: 'them', text: 'مرحباً، ما هو نوع التدخل المطلوب؟' }] }
-    ],
-    match: [
-      { id: 11, city: 'جرسيف', title: 'ملف #408 • 28 سنة • زواج جاد', detail: 'صور مخفية حتى الموافقة • اهتمامات مشتركة', accepted: false },
-      { id: 12, city: 'الرباط', title: 'ملف #712 • 31 سنة • تعارف محترم', detail: 'حماية كاملة للرسائل الأولى', accepted: false }
-    ],
-    market: [
-      { id: 21, city: 'جرسيف', title: 'مطلوب: لوح شمسي 585W بحالة جيدة', detail: 'الحي الصناعي • 14 صفقة ناجحة', kind: 'طلب' },
-      { id: 22, city: 'وجدة', title: 'بيع: عربة نقل يدوية متينة', detail: '1100 • معاينة قبل الاستلام', kind: 'عرض' }
-    ],
-    cityPosts: [
-      { id: 31, city: 'جرسيف', title: 'تواصل مع أهل المدينة: شكون متاح اليوم؟', detail: 'تعارف محلي ومعلومات سريعة' }
-    ],
-    jobs: [
-      { id: 41, city: 'جرسيف', trade: 'الضخ الشمسي', title: 'فني ضخ شمسي و380V', detail: 'خبرة ميدانية • معاينة وتشخيص' },
-      { id: 42, city: 'وجدة', trade: 'السباكة والتبريد', title: 'تقني تبريد وتكييف', detail: 'صيانة منزلية وتجارية' }
-    ],
-    ideas: [
-      { id: 51, city: 'جرسيف', kind: 'question', title: 'سؤال: ما أفضل طريقة لتنظيم صيانة الآبار؟', detail: 'تبادل خبرة بين الحرفيين والسكان', answers: ['جدولة فحص دوري قبل الصيف.'] },
-      { id: 52, city: 'الرباط', kind: 'idea', title: 'فكرة: نقطة تبادل أدوات مشتركة للحي', detail: 'لتقليل التكلفة على الجميع', answers: ['فكرة عملية جداً إذا وُجد سجل استلام.'] }
-    ]
-  };
-
-  function loadState() {
-    try { return { ...DEFAULT_STATE, ...JSON.parse(localStorage.getItem('city_radar_v5') || '{}') }; }
-    catch { return structuredClone(DEFAULT_STATE); }
-  }
-  let state = loadState();
-  function save() { localStorage.setItem('city_radar_v5', JSON.stringify(state)); }
-
-  function applyChrome() {
-    const t = I18N[state.lang] || I18N.ar;
-    document.documentElement.lang = state.lang;
-    document.documentElement.dir = t.dir;
-    document.body.classList.toggle('dark', !!state.dark);
-    document.getElementById('brandTitle').textContent = t.brand;
-    document.getElementById('subTitle').textContent = t.sub;
-    document.getElementById('citySearch').placeholder = t.searchCity;
-    document.getElementById('openComposer').textContent = t.postBtn;
-    document.getElementById('backBtn').title = t.back;
-    document.getElementById('lblMatch').textContent = t.match;
-    document.getElementById('lblMarket').textContent = t.market;
-    document.getElementById('lblCity').textContent = t.city;
-    document.getElementById('lblJobs').textContent = t.jobs;
-    document.getElementById('lblIdeas').textContent = t.ideas;
-    document.getElementById('citySelect').value = state.city;
-    document.getElementById('cityBanner').textContent = `${t.cityLabel} ${state.city}`;
-
-    const unread = state.chats.reduce((a, c) => a + (c.unread || 0), 0);
-    const badge = document.getElementById('unreadBadge');
-    badge.textContent = unread;
-    badge.style.display = unread ? 'flex' : 'none';
-
-    const showBack = state.screen !== 'feed';
-    document.getElementById('backBtn').style.display = showBack ? 'inline-block' : 'none';
-    document.getElementById('cityToolbar').style.display = state.screen === 'feed' ? 'grid' : 'none';
-    document.getElementById('topBanner').style.display = state.screen === 'feed' ? 'flex' : 'none';
-
-    document.querySelectorAll('#bottomNav button').forEach(b => {
-      const k = b.dataset.tab;
-      b.style.display = state.enabled[k] === false ? 'none' : 'flex';
-      b.classList.toggle('active', state.screen === 'feed' && state.tab === k);
-    });
-  }
-
-  function render() {
-    applyChrome();
-    const t = I18N[state.lang] || I18N.ar;
-    const area = document.getElementById('viewArea');
-
-    if (state.screen === 'settings') {
-      area.innerHTML = `<div class="panel">
-        <strong>${t.settingsTitle}</strong>
-        <div class="switch-row"><span>${t.langLabel}</span>
-          <select id="langSel">
-            <option value="ar" ${state.lang==='ar'?'selected':''}>العربية</option>
-            <option value="fr" ${state.lang==='fr'?'selected':''}>Français</option>
-            <option value="en" ${state.lang==='en'?'selected':''}>English</option>
-          </select>
-        </div>
-        <div class="switch-row"><span>${t.darkMode}</span><input type="checkbox" id="darkChk" ${state.dark?'checked':''} /></div>
-        ${['match','market','city','jobs','ideas'].map(k => `
-          <div class="switch-row"><span>${t[k]}</span><input type="checkbox" data-sec="${k}" ${state.enabled[k]!==false?'checked':''} /></div>
-        `).join('')}
-        <div class="meta">${t.saveNote}</div>
-      </div>`;
-      document.getElementById('langSel').onchange = e => { state.lang = e.target.value; save(); render(); };
-      document.getElementById('darkChk').onchange = e => { state.dark = e.target.checked; save(); render(); };
-      area.querySelectorAll('input[data-sec]').forEach(chk => {
-        chk.onchange = () => {
-          state.enabled[chk.dataset.sec] = chk.checked;
-          if (!state.enabled[state.tab]) state.tab = Object.keys(state.enabled).find(k => state.enabled[k]) || 'city';
-          save(); render();
+    function compressImage(file, maxW = 640, quality = 0.72) {
+      return new Promise((resolve) => {
+        if (!file) return resolve(null);
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const scale = Math.min(1, maxW / img.width);
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL("image/jpeg", quality));
+          };
+          img.src = reader.result;
         };
+        reader.readAsDataURL(file);
       });
-      return;
     }
 
-    if (state.screen === 'chats') {
-      const filters = [['all', t.all], ['market', t.market], ['match', t.match], ['city', t.city], ['jobs', t.jobs], ['ideas', t.ideas]];
-      const list = state.chats.filter(c => state.chatFilter === 'all' || c.section === state.chatFilter);
-      area.innerHTML = `<div class="panel"><strong>${t.chatsTitle}</strong>
-        <div class="pill-row">${filters.map(([k, lbl]) => `<button class="pill ${state.chatFilter===k?'active':''}" onclick="setChatFilter('${k}')">${lbl}</button>`).join('')}</div>
-      </div>` + list.map(c => `<div class="card">
-        <div class="row"><span class="title">${c.peer}</span><span class="tag t-${c.section==='jobs'?'jobs':c.section}">${t[c.section] || c.section}</span></div>
-        <div class="meta">${c.deal} • ${c.city}</div>
-        <button class="btn secondary small" onclick="openChat(${c.id})">${t.openChat}</button>
-      </div>`).join('');
-      return;
+    function seedIfEmpty() {
+      if (!localStorage.getItem(KEYS.products)) {
+        localStorage.setItem(KEYS.products, JSON.stringify([
+          { id: 1, title: "عاكس ضخ شمسي 5.5kW", price: 6800, city: "جرسيف", seller: "سي محمد", image: makeAvatar("S", "#0b7a5b"), online: true },
+          { id: 2, title: "هاتف مستعمل بحالة جيدة", price: 1950, city: "وجدة", seller: "ياسين", image: makeAvatar("Y", "#1d4ed8"), online: false }
+        ]));
+      }
+      if (!localStorage.getItem(KEYS.dating)) {
+        localStorage.setItem(KEYS.dating, JSON.stringify([
+          { id: 1, name: "سلمى", age: 26, city: "الرباط", bio: "مهتمة بالتصوير والرحلات", avatar: makeAvatar("س", "#9b1c4a"), online: true },
+          { id: 2, name: "أمين", age: 29, city: "تازة", bio: "تقني ومحب للرياضة", avatar: makeAvatar("أ", "#0b7a5b"), online: true }
+        ]));
+      }
+      if (!localStorage.getItem(KEYS.profile)) {
+        localStorage.setItem(KEYS.profile, JSON.stringify({
+          name: "مستخدم رادار", city: "جرسيف", online: true, avatar: makeAvatar("ر", "#0b7a5b")
+        }));
+      }
     }
 
-    if (state.screen === 'chat') {
-      const c = state.chats.find(x => x.id === state.activeChatId) || state.chats[0];
-      c.unread = 0; save();
-      area.innerHTML = `<div class="panel">
-        <div class="row"><strong>${c.peer}</strong><span class="meta">${c.city}</span></div>
-        <div class="meta">${c.deal}</div>
-        <div class="msgs">${c.msgs.map(m => `<div class="msg ${m.from}">${m.text}</div>`).join('')}</div>
-        <div class="row">
-          <input id="msgInp" style="flex:1;padding:8px 10px;" placeholder="..." />
-          <button class="btn" id="sendMsgBtn">➤</button>
-        </div>
-      </div>`;
-      document.getElementById('sendMsgBtn').onclick = () => {
-        const inp = document.getElementById('msgInp');
-        const txt = inp.value.trim();
-        if (!txt) return;
-        if (c.section === 'match' && /https?:\/\/|www\.|\d{8,}/i.test(txt)) { alert(t.blockedMsg); return; }
-        c.msgs.push({ from: 'me', text: txt });
-        inp.value = ''; save(); render();
-      };
-      return;
+    function populateCities() {
+      const globalSel = document.getElementById("globalCityFilter");
+      globalSel.innerHTML = `<option value="ALL">كل المدن المغربية</option>` +
+        MOROCCAN_CITIES.map(c => `<option value="${c}">${c}</option>`).join("");
+      ["prodCity", "dateCity", "myCity"].forEach(id => {
+        document.getElementById(id).innerHTML = MOROCCAN_CITIES.map(c => `<option value="${c}">${c}</option>`).join("");
+      });
     }
 
-    if (state.screen === 'composer') {
-      area.innerHTML = `<div class="panel">
-        <strong>${t.composerTitle} (${t[state.tab]})</strong>
-        <input id="cTitle" style="padding:8px 10px;" placeholder="العنوان / السؤال / الفكرة" />
-        <input id="cDetail" style="padding:8px 10px;" placeholder="التفاصيل (الحي، الثمن، الخبرة...)" />
-        ${state.tab === 'jobs' ? `<select id="cTrade" style="padding:8px 10px;">${TRADES.filter(x=>x!=='الكل').map(x=>`<option>${x}</option>`).join('')}</select>` : ''}
-        <div class="row">
-          <button class="btn" id="cPublish">${t.publish}</button>
-          <button class="btn secondary" id="cCancel">${t.cancel}</button>
-        </div>
-      </div>`;
-      document.getElementById('cCancel').onclick = () => { state.screen = 'feed'; render(); };
-      document.getElementById('cPublish').onclick = () => {
-        const title = document.getElementById('cTitle').value.trim();
-        const detail = document.getElementById('cDetail').value.trim() || state.city;
-        if (!title) return;
-        if (state.tab === 'match') state.match.unshift({ id: Date.now(), city: state.city, title, detail, accepted: false });
-        if (state.tab === 'market') state.market.unshift({ id: Date.now(), city: state.city, title, detail, kind: 'عرض/طلب' });
-        if (state.tab === 'city') state.cityPosts.unshift({ id: Date.now(), city: state.city, title, detail });
-        if (state.tab === 'jobs') state.jobs.unshift({ id: Date.now(), city: state.city, trade: document.getElementById('cTrade').value, title, detail });
-        if (state.tab === 'ideas') state.ideas.unshift({ id: Date.now(), city: state.city, kind: 'idea', title, detail, answers: [] });
-        state.screen = 'feed'; save(); render();
-      };
-      return;
-    }
+    function getProfile() { return JSON.parse(localStorage.getItem(KEYS.profile)); }
 
-    if (state.tab === 'match') {
-      area.innerHTML = `<div class="lock-note">${t.privacyMatch}</div>` + state.match.map(m => `<div class="card">
-        <div class="row"><span class="title">${m.title}</span><span class="tag t-match">${m.city}</span></div>
-        <div class="meta">${m.detail}</div>
-        ${m.accepted
-          ? `<button class="btn rose small" onclick="startChat('match','${m.title.split('•')[0].trim()}','${m.city}')">${t.openChat}</button>`
-          : `<button class="btn rose small" onclick="acceptMatch(${m.id})">${t.acceptReq}</button>`}
-      </div>`).join('');
-    }
-    if (state.tab === 'market') {
-      area.innerHTML = state.market.map(x => `<div class="card">
-        <div class="row"><span class="title">${x.title}</span><span class="tag t-market">${x.kind} • ${x.city}</span></div>
-        <div class="meta">${x.detail}</div>
-        <button class="btn small" onclick="startChat('market','${x.title.slice(0,22)}','${x.city}')">${t.chat}</button>
-      </div>`).join('');
-    }
-    if (state.tab === 'city') {
-      area.innerHTML = state.cityPosts.map(p => `<div class="card">
-        <div class="row"><span class="title">${p.title}</span><span class="tag t-city">${p.city}</span></div>
-        <div class="meta">${p.detail}</div>
-        <button class="btn secondary small" onclick="startChat('city','${p.city}','${p.city}')">${t.chat}</button>
-      </div>`).join('');
-    }
-    if (state.tab === 'jobs') {
-      const list = state.jobs.filter(j => state.tradeFilter === 'الكل' || j.trade === state.tradeFilter);
-      area.innerHTML = `<div class="pill-row">${TRADES.map(tr => `<button class="pill ${state.tradeFilter===tr?'active':''}" onclick="setTrade('${tr}')">${tr}</button>`).join('')}</div>` +
-        list.map(j => `<div class="card">
-          <div class="row"><span class="title">${j.title}</span><span class="tag t-jobs">${j.trade}</span></div>
-          <div class="meta">${j.detail} • ${j.city}</div>
-          <button class="btn small" onclick="startChat('jobs','${j.title}','${j.city}')">${t.chat}</button>
-        </div>`).join('');
-    }
-    if (state.tab === 'ideas') {
-      const list = state.ideas.filter(q => state.ideaFilter === 'all' || q.kind === state.ideaFilter);
-      area.innerHTML = `<div class="pill-row">
-        <button class="pill ${state.ideaFilter==='all'?'active':''}" onclick="setIdeaFilter('all')">${t.all}</button>
-        <button class="pill ${state.ideaFilter==='idea'?'active':''}" onclick="setIdeaFilter('idea')">💡</button>
-        <button class="pill ${state.ideaFilter==='question'?'active':''}" onclick="setIdeaFilter('question')">❓</button>
-      </div>` + list.map(q => `<div class="card">
-        <div class="row"><span class="title">${q.title}</span><span class="tag t-ideas">${q.city}</span></div>
-        <div class="meta">${q.detail}</div>
-        <div class="reply-box">
-          ${q.answers.map(a => `<div class="reply-item">${a}</div>`).join('')}
-          <div class="row">
-            <input id="ans-${q.id}" style="flex:1;padding:6px 8px;" placeholder="${t.answer}..." />
-            <button class="btn secondary small" onclick="addAnswer(${q.id})">↵</button>
+    function renderAll() {
+      const city = document.getElementById("globalCityFilter").value;
+      const products = JSON.parse(localStorage.getItem(KEYS.products) || "[]");
+      const dating = JSON.parse(localStorage.getItem(KEYS.dating) || "[]");
+      const me = getProfile();
+
+      const fp = city === "ALL" ? products : products.filter(p => p.city === city);
+      const fd = city === "ALL" ? dating : dating.filter(d => d.city === city);
+
+      document.getElementById("marketList").innerHTML = fp.map(p => `
+        <article class="card">
+          <img class="card-media" src="${p.image || makeAvatar(p.title, "#0b7a5b")}" alt="${p.title}" />
+          <div class="card-body">
+            <div class="row"><strong>${p.title}</strong><span class="price">${p.price} درهم</span></div>
+            <div class="row">
+              <span class="muted">${p.seller} • ${p.city}</span>
+              <span class="${p.online ? "badge-online" : "badge-offline"}">${p.online ? "متصل الآن" : "غير متصل"}</span>
+            </div>
           </div>
-        </div>
-      </div>`).join('');
+        </article>
+      `).join("") || `<p class="muted">لا توجد منتجات في هذه المدينة.</p>`;
+
+      document.getElementById("datingList").innerHTML = fd.map(d => `
+        <article class="card">
+          <div class="card-body">
+            <div class="row" style="justify-content:flex-start; gap:12px;">
+              <img class="avatar" src="${d.avatar || makeAvatar(d.name, "#9b1c4a")}" alt="${d.name}" />
+              <div><div><strong>${d.name}</strong>، ${d.age} سنة</div><div class="muted">${d.city}</div></div>
+              <span class="${d.online ? "badge-online" : "badge-offline"}" style="margin-inline-start:auto;">${d.online ? "متصل الآن" : "غير متصل"}</span>
+            </div>
+            <p class="muted" style="margin:0;">${d.bio || ""}</p>
+          </div>
+        </article>
+      `).join("") || `<p class="muted">لا توجد ملفات تعارف في هذه المدينة.</p>`;
+
+      const onlinePeople = [
+        { name: `${me.name} (أنت)`, city: me.city, avatar: me.avatar, online: me.online },
+        ...fd.filter(d => d.online),
+        ...fp.filter(p => p.online).map(p => ({ name: p.seller, city: p.city, avatar: p.image, online: true }))
+      ].filter(x => x.online);
+
+      document.getElementById("onlineList").innerHTML = onlinePeople.map(u => `
+        <article class="card">
+          <div class="card-body row" style="justify-content:flex-start; gap:12px;">
+            <img class="avatar" src="${u.avatar || makeAvatar(u.name, "#0b7a5b")}" alt="${u.name}" />
+            <div style="flex:1"><div><strong>${u.name}</strong></div><div class="muted">${u.city}</div></div>
+            <span class="badge-online">متصل الآن</span>
+          </div>
+        </article>
+      `).join("") || `<p class="muted">لا يوجد متصلون حالياً.</p>`;
+
+      document.getElementById("homeFeed").innerHTML = `
+        <article class="card"><div class="card-body"><strong>المنتجات</strong><span class="price">${fp.length}</span></div></article>
+        <article class="card"><div class="card-body"><strong>ملفات التعارف</strong><span class="price">${fd.length}</span></div></article>
+        <article class="card"><div class="card-body"><strong>المتصلون الآن</strong><span class="price">${onlinePeople.length}</span></div></article>
+      `;
+
+      document.getElementById("myName").value = me.name;
+      document.getElementById("myCity").value = me.city;
+      document.getElementById("myOnline").checked = !!me.online;
+      document.getElementById("myAvatarPreview").src = me.avatar || makeAvatar(me.name, "#0b7a5b");
     }
-  }
 
-  window.setChatFilter = f => { state.chatFilter = f; render(); };
-  window.setTrade = tr => { state.tradeFilter = tr; render(); };
-  window.setIdeaFilter = f => { state.ideaFilter = f; render(); };
-  window.openChat = id => { state.activeChatId = id; state.screen = 'chat'; render(); };
-  window.acceptMatch = id => { const m = state.match.find(x => x.id === id); if (m) m.accepted = true; save(); render(); };
-  window.startChat = (section, peer, city) => {
-    const c = { id: Date.now(), section, peer, city, deal: 'محادثة مباشرة • بدون كشف الرقم', unread: 0, msgs: [] };
-    state.chats.unshift(c); state.activeChatId = c.id; state.screen = 'chat'; save(); render();
-  };
-  window.addAnswer = id => {
-    const inp = document.getElementById('ans-' + id);
-    const txt = inp && inp.value.trim();
-    const item = state.ideas.find(x => x.id === id);
-    if (!txt || !item) return;
-    item.answers.push(txt); save(); render();
-  };
-
-  document.querySelectorAll('#bottomNav button').forEach(b => b.onclick = () => { state.tab = b.dataset.tab; state.screen = 'feed'; save(); render(); });
-  document.getElementById('chatsBtn').onclick = () => { state.screen = 'chats'; render(); };
-  document.getElementById('settingsBtn').onclick = () => { state.screen = 'settings'; render(); };
-  document.getElementById('openComposer').onclick = () => { state.screen = 'composer'; render(); };
-  document.getElementById('backBtn').onclick = () => { state.screen = state.screen === 'chat' ? 'chats' : 'feed'; render(); };
-  document.getElementById('citySelect').onchange = e => { state.city = e.target.value; save(); render(); };
-  document.getElementById('citySearch').oninput = e => {
-    const q = e.target.value.trim();
-    if (!q) return;
-    const matchOpt = [...document.getElementById('citySelect').options].find(o => o.value.includes(q));
-    if (matchOpt) { state.city = matchOpt.value; save(); render(); }
-  };
-
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    document.querySelectorAll("nav.bottom-nav button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("nav.bottom-nav button").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        document.querySelectorAll("section.tab-panel").forEach(p => p.classList.remove("active"));
+        document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+      });
     });
-  }
 
-  render();
-</script>
+    document.getElementById("globalCityFilter").addEventListener("change", renderAll);
+
+    document.getElementById("productForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fileImg = await compressImage(document.getElementById("prodImageFile").files[0]);
+      const urlImg = document.getElementById("prodImageUrl").value.trim();
+      const title = document.getElementById("prodTitle").value.trim();
+      const products = JSON.parse(localStorage.getItem(KEYS.products) || "[]");
+      products.unshift({
+        id: Date.now(), title, price: Number(document.getElementById("prodPrice").value),
+        city: document.getElementById("prodCity").value, seller: document.getElementById("prodSeller").value.trim(),
+        image: fileImg || urlImg || makeAvatar(title, "#0b7a5b"), online: getProfile().online
+      });
+      localStorage.setItem(KEYS.products, JSON.stringify(products));
+      e.target.reset();
+      renderAll();
+    });
+
+    document.getElementById("datingForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = document.getElementById("dateName").value.trim();
+      const fileAvatar = await compressImage(document.getElementById("dateAvatarFile").files[0], 320, 0.75);
+      const dating = JSON.parse(localStorage.getItem(KEYS.dating) || "[]");
+      dating.unshift({
+        id: Date.now(), name, age: Number(document.getElementById("dateAge").value),
+        city: document.getElementById("dateCity").value, bio: document.getElementById("dateBio").value.trim(),
+        avatar: fileAvatar || makeAvatar(name, "#9b1c4a"), online: true
+      });
+      localStorage.setItem(KEYS.dating, JSON.stringify(dating));
+      e.target.reset();
+      renderAll();
+    });
+
+    document.getElementById("profileForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const prev = getProfile();
+      const fileAvatar = await compressImage(document.getElementById("myAvatarFile").files[0], 320, 0.75);
+      const name = document.getElementById("myName").value.trim() || "مستخدم رادار";
+      localStorage.setItem(KEYS.profile, JSON.stringify({
+        ...prev, name, city: document.getElementById("myCity").value,
+        online: document.getElementById("myOnline").checked,
+        avatar: fileAvatar || prev.avatar || makeAvatar(name, "#0b7a5b")
+      }));
+      renderAll();
+    });
+
+    document.getElementById("resetDemoBtn").addEventListener("click", () => {
+      Object.values(KEYS).forEach(k => localStorage.removeItem(k));
+      seedIfEmpty();
+      renderAll();
+    });
+
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
+    }
+
+    seedIfEmpty();
+    populateCities();
+    renderAll();
+  </script>
 </body>
 </html>
