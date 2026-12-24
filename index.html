@@ -1047,6 +1047,40 @@
     populateCitySelects();
     renderAll();
     updateInboxBadge();
-  </script>
+  </script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+  const SUPABASE_URL = "https://hjyeqewiorbuaxqxyxkb.supabase.co";
+  const SUPABASE_ANON_KEY = "sb_publishable_tOJsZ1esivYBCXabooAkNw_Us2rcBlH";
+  const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  async function uploadMedia(file) {
+    const ext = file.name.split(".").pop();
+    const path = `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+    const { error } = await sb.storage.from("chat-media").upload(path, file);
+    if (error) throw error;
+    return sb.storage.from("chat-media").getPublicUrl(path).data.publicUrl;
+  }
+
+  async function sendMessage({ sender_name, peer_name, city = "", text = "", file = null }) {
+    let media_url = null;
+    let media_type = null;
+    if (file) {
+      media_url = await uploadMedia(file);
+      media_type = file.type.startsWith("video/") ? "video" : "image";
+    }
+    const { error } = await sb.from("messages").insert({
+      sender_name, peer_name, city, text, media_type, media_url
+    });
+    if (error) throw error;
+  }
+
+  function subscribeMessages(onNewMessage) {
+    return sb
+      .channel("messages-live")
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" },
+        (payload) => onNewMessage(payload.new))
+      .subscribe();
+  }
+</script
 </body>
 </html>
