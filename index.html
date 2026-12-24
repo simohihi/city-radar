@@ -186,11 +186,26 @@
     .chat-bubble {
       background: #fff; border: 1px solid var(--border); border-radius: 12px;
       padding: 8px 10px; font-size: 0.9rem; display: grid; gap: 6px;
+      user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
     }
     .chat-bubble.me { background: var(--brand-soft); border-color: #a7f3d0; }
     .chat-media-img { width: 100%; max-height: 240px; object-fit: cover; border-radius: 10px; cursor: pointer; }
     .chat-media-vid { width: 100%; max-height: 260px; border-radius: 10px; background: #000; }
     .chat-meta { font-size: 0.74rem; color: var(--muted); display: flex; justify-content: space-between; }
+    .msg-menu-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 90;
+      display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    .msg-menu-backdrop.open { display: flex; }
+    .msg-menu {
+      background: var(--surface); border-radius: 14px; width: 100%; max-width: 320px;
+      padding: 12px; display: grid; gap: 8px;
+    }
+    .msg-menu button {
+      width: 100%; text-align: right; padding: 10px 12px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--surface-2); font-weight: 700; cursor: pointer;
+    }
+    .msg-menu button.danger { color: var(--danger); border-color: #fecaca; background: #fef2f2; }
     .attach-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     .attach-chip {
       font-size: 0.78rem; background: var(--amber-bg); color: var(--amber-ink);
@@ -366,6 +381,15 @@
     </div>
   </div>
 
+  <div class="msg-menu-backdrop" id="msgMenuBackdrop">
+    <div class="msg-menu">
+      <strong id="msgMenuTitle" style="font-size:0.95rem;">خيارات الرسالة</strong>
+      <button type="button" id="editMsgBtn">✏️ تعديل الرسالة</button>
+      <button type="button" class="danger" id="deleteMsgBtn">🗑️ حذف</button>
+      <button type="button" id="cancelMsgMenuBtn">إلغاء</button>
+    </div>
+  </div>
+
   <div class="viewer-backdrop" id="imgViewer">
     <img id="viewerImg" alt="معاينة الصورة" />
   </div>
@@ -409,11 +433,11 @@
       return sb.storage.from("chat-media").getPublicUrl(path).data.publicUrl;
     }
 
-    function subscribeMessages(onNewMessage) {
+    function subscribeMessages(onChangeMessage) {
       return sb
         .channel("messages-live")
-        .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" },
-          (payload) => onNewMessage(payload.new))
+        .on("postgres_changes", { event: "*", schema: "public", table: "messages" },
+          (payload) => onChangeMessage(payload))
         .subscribe();
     }
 
@@ -438,6 +462,7 @@
     let selectedCity = "جرسيف";
     let activeChatPeer = null;
     let pendingAttachment = null;
+    let selectedMessageForMenu = null;
     let dbPromise = null;
 
     function openMediaDB() {
@@ -775,6 +800,76 @@
       chip.classList.add("show");
     }
 
+    function openMessageMenu(msg) {
+      selectedMessageForMenu = msg;
+      document.getElementById("msgMenuTitle").textContent = msg.text
+        ? `رسالة: ${msg.text.slice(0, 28)}`
+        : "خيارات الرسالة";
+      document.getElementById("editMsgBtn").style.display = msg.media_type ? "none" : "block";
+      document.getElementById("msgMenuBackdrop").classList.add("open");
+    }
+
+    function closeMessageMenu() {
+      selectedMessageForMenu = null;
+      document.getElementById("msgMenuBackdrop").classList.remove("open");
+    }
+
+    document.getElementById("cancelMsgMenuBtn").addEventListener("click", closeMessageMenu);
+    document.getElementById("msgMenuBackdrop").addEventListener("click", (e) => {
+      if (e.target.id === "msgMenuBackdrop") closeMessageMenu();
+    });
+
+    document.getElementById("editMsgBtn").addEventListener("click", async () => {
+      const msg = selectedMessageForMenu;
+      closeMessageMenu();
+      if (!msg) return;
+      const nextText = prompt("تعديل الرسالة:", msg.text || "");
+      if (nextText === null) return;
+      const trimmed = nextText.trim();
+      if (!trimmed) return;
+
+      if (msg.id && msg.synced !== false) {
+        const { error } = await sb.from("messages").update({ text: trimmed }).eq("id", msg.id);
+        if (error) {
+          alert("تعذر تعديل الرسالة: " + error.message);
+          return;
+        }
+      }
+      const localRows = await getLocalChatMessages();
+      const match = localRows.find(r => (msg.id && r.id === msg.id) || (r.time === msg.time && r.text === msg.text));
+      if (match) {
+        match.text = trimmed;
+        await saveLocalMessage(match);
+      }
+      await renderChatLog();
+    });
+
+    document.getElementById("deleteMsgBtn").addEventListener("click", async () => {
+      const msg = selectedMessageForMenu;
+      closeMessageMenu();
+      if (!msg) return;
+      if (!confirm("هل تريد حذف هذه الرسالة؟")) return;
+
+      if (msg.id && msg.synced !== false) {
+        const { error } = await sb.from("messages").delete().eq("id", msg.id);
+        if (error) {
+          alert("تعذر حذف الرسالة: " + error.message);
+          return;
+        }
+      }
+      if (msg.id) {
+        const db = await openMediaDB();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(MSG_STORE, "readwrite");
+          const req = tx.objectStore(MSG_STORE).delete(msg.id);
+          req.onsuccess = () => resolve();
+          req.onerror = () => reject(req.error);
+        });
+      }
+      await renderChatLog();
+      await updateInboxBadge();
+    });
+
     async function openInbox() {
       const msgs = await getAllChatMessages();
       const byPeer = new Map();
@@ -864,6 +959,24 @@
         meta.className = "chat-meta";
         meta.innerHTML = `<span>${escapeHtml((m.sender_name || "") + statusText)}</span><span>${escapeHtml(m.time || "")}</span>`;
         bubble.appendChild(meta);
+
+        let pressTimer = null;
+        const startPress = () => {
+          pressTimer = setTimeout(() => openMessageMenu(m), 550);
+        };
+        const cancelPress = () => {
+          if (pressTimer) clearTimeout(pressTimer);
+          pressTimer = null;
+        };
+        bubble.addEventListener("pointerdown", startPress);
+        bubble.addEventListener("pointerup", cancelPress);
+        bubble.addEventListener("pointerleave", cancelPress);
+        bubble.addEventListener("pointercancel", cancelPress);
+        bubble.addEventListener("contextmenu", (ev) => {
+          ev.preventDefault();
+          openMessageMenu(m);
+        });
+
         log.appendChild(bubble);
       });
       log.scrollTop = log.scrollHeight;
@@ -1148,6 +1261,11 @@
     document.getElementById("chatVideoInput").addEventListener("change", (e) => {
       const f = e.target.files[0];
       if (!f) return;
+      if (f.size > 25 * 1024 * 1024) {
+        alert("حجم الفيديو كبير جداً. اختر فيديو أقل من 25MB.");
+        e.target.value = "";
+        return;
+      }
       setPendingAttachment({ type: "video", blob: f, name: f.name });
     });
 
@@ -1201,6 +1319,73 @@
       await updateInboxBadge();
       if (activeChatPeer && document.getElementById("chatModal").classList.contains("open")) {
         await renderChatLog();
+      }
+    });
+
+    let handlingPopState = false;
+    function pushNavState(tag = "radar") {
+      if (handlingPopState) return;
+      try {
+        history.pushState({ radarNav: tag, t: Date.now() }, "", location.href);
+      } catch (_) {}
+    }
+
+    try {
+      history.replaceState({ radarNav: "root" }, "", location.href);
+      pushNavState("guard");
+    } catch (_) {}
+
+    function getOpenModalId() {
+      if (document.getElementById("msgMenuBackdrop")?.classList.contains("open")) return "msgMenuBackdrop";
+      if (document.getElementById("imgViewer")?.classList.contains("open")) return "imgViewer";
+      for (const id of ["chatModal", "inboxModal", "onlineModal", "profileModal", "createModal"]) {
+        if (document.getElementById(id)?.classList.contains("open")) return id;
+      }
+      return null;
+    }
+
+    const _origOpenModal = openModal;
+    openModal = function(id) {
+      _origOpenModal(id);
+      pushNavState("modal:" + id);
+    };
+
+    const _origOpenMessageMenu = openMessageMenu;
+    openMessageMenu = function(msg) {
+      _origOpenMessageMenu(msg);
+      pushNavState("msgMenu");
+    };
+
+    window.addEventListener("popstate", () => {
+      handlingPopState = true;
+      try {
+        const openId = getOpenModalId();
+        if (openId === "msgMenuBackdrop") {
+          closeMessageMenu();
+          pushNavState("guard");
+          return;
+        }
+        if (openId === "imgViewer") {
+          document.getElementById("imgViewer").classList.remove("open");
+          pushNavState("guard");
+          return;
+        }
+        if (openId) {
+          closeModal(openId);
+          if (openId === "chatModal") {
+            openInbox();
+          }
+          pushNavState("guard");
+          return;
+        }
+        if (currentTab !== "ideas") {
+          const btn = document.querySelector('.bottom-nav button[data-tab="ideas"]');
+          if (btn) btn.click();
+          pushNavState("guard");
+          return;
+        }
+      } finally {
+        setTimeout(() => { handlingPopState = false; }, 50);
       }
     });
 
